@@ -1,6 +1,6 @@
 "use client";
 
-import { Flame, Home, Coins, Wallet, Wifi, WifiOff, BookOpen } from "lucide-react";
+import { Flame, Home, Coins, Wallet, Wifi, WifiOff, Store } from "lucide-react";
 import { CoupleResponse } from "@/types/couple";
 import { UserResponse } from "@/types/user";
 
@@ -11,7 +11,6 @@ interface HeaderBarProps {
   onSwitchUser: (user: UserResponse) => void;
   onOpenShop: () => void;
   onOpenDeposit: () => void;
-  onOpenJournal: () => void;
   isWsConnected: boolean;
 }
 
@@ -22,24 +21,23 @@ export function HeaderBar({
   onSwitchUser,
   onOpenShop,
   onOpenDeposit,
-  onOpenJournal,
   isWsConnected,
 }: HeaderBarProps) {
   return (
-    <header className="w-full bg-[#1e1b2e]/90 backdrop-blur-md border-b border-slate-700/60 px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-40">
+    <header className="w-full h-16 bg-[#161226]/85 backdrop-blur-xl border-b border-white/10 px-5 flex items-center justify-between gap-3 z-30 shrink-0">
       {/* Brand & Room Info */}
       <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-pink-500 to-rose-400 flex items-center justify-center shadow-lg shadow-pink-500/20 text-white font-bold text-lg">
+        <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-pink-500 via-rose-500 to-amber-400 flex items-center justify-center shadow-lg shadow-pink-500/25 text-white font-black text-sm tracking-tighter">
           CL
         </div>
         <div>
-          <h1 className="text-base font-bold text-slate-100 flex items-center gap-2">
-            Couple Life RPG
-            <span className="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-pink-400 font-normal border border-slate-700">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-bold text-slate-100 tracking-tight">Couple Life RPG</span>
+            <span className="text-[11px] px-2 py-0.5 rounded-full bg-white/10 text-pink-300 font-medium border border-white/10">
               {couple?.roomName || "our-home"}
             </span>
-          </h1>
-          <div className="flex items-center gap-3 text-xs text-slate-400">
+          </div>
+          <div className="flex items-center gap-3 text-[11px] text-slate-400">
             <span className="flex items-center gap-1 text-amber-400 font-semibold">
               <Flame className="w-3.5 h-3.5 fill-amber-400" />
               {couple?.streakDays || 0} ngày Streak
@@ -47,21 +45,21 @@ export function HeaderBar({
             <span>•</span>
             <span className="flex items-center gap-1 text-indigo-300">
               <Home className="w-3.5 h-3.5" />
-              Nhà Cấp {couple?.houseLevel || 1}
+              Tổ Ấm Cấp {couple?.houseLevel || 1}
             </span>
           </div>
         </div>
       </div>
 
-      {/* Financials & Actions */}
+      {/* Financials & Balances */}
       <div className="flex items-center gap-3">
-        {/* Couple Fund */}
-        <div className="flex items-center gap-2.5 bg-[#2b2640] border border-slate-700/60 rounded-xl px-3 py-1.5 shadow-inner">
+        {/* Couple Fund (Quỹ chung) */}
+        <div className="flex items-center gap-2 bg-[#251f38]/90 border border-amber-500/30 rounded-xl px-3 py-1.5 shadow-inner">
           <div className="w-6 h-6 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center">
             <Coins className="w-3.5 h-3.5" />
           </div>
           <div>
-            <div className="text-[9px] uppercase tracking-wider text-slate-400 font-semibold">
+            <div className="text-[9px] uppercase tracking-wider text-amber-200/70 font-semibold">
               Quỹ Chung
             </div>
             <div className="text-xs font-bold text-amber-300">
@@ -70,19 +68,19 @@ export function HeaderBar({
           </div>
           <button
             onClick={onOpenDeposit}
-            className="ml-1 text-[11px] px-1.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition"
+            className="ml-1 text-[10px] px-2 py-0.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 font-semibold transition"
           >
             + Nạp
           </button>
         </div>
 
-        {/* Personal Gold */}
-        <div className="flex items-center gap-2.5 bg-[#2b2640] border border-slate-700/60 rounded-xl px-3 py-1.5 shadow-inner">
+        {/* Personal Gold (Vàng riêng) */}
+        <div className="flex items-center gap-2 bg-[#251f38]/90 border border-emerald-500/30 rounded-xl px-3 py-1.5 shadow-inner">
           <div className="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
             <Wallet className="w-3.5 h-3.5" />
           </div>
           <div>
-            <div className="text-[9px] uppercase tracking-wider text-slate-400 font-semibold">
+            <div className="text-[9px] uppercase tracking-wider text-emerald-200/70 font-semibold">
               Vàng Riêng ({currentUser?.username || "..."})
             </div>
             <div className="text-xs font-bold text-emerald-300">
@@ -91,28 +89,19 @@ export function HeaderBar({
           </div>
         </div>
 
-        {/* Journal Button */}
-        <button
-          onClick={onOpenJournal}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 border border-blue-500/40 font-medium text-xs transition"
-          title="Sổ nhật ký tri thức"
-        >
-          <BookOpen className="w-3.5 h-3.5" /> Nhật Ký
-        </button>
-
         {/* Shop Button */}
         <button
           onClick={onOpenShop}
-          className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600 text-white font-medium text-xs shadow-md shadow-pink-500/20 transition transform active:scale-95"
+          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600 text-white font-semibold text-xs shadow-lg shadow-pink-500/20 transition transform active:scale-95"
         >
-          Cửa Hàng
+          <Store className="w-3.5 h-3.5" /> Cửa Hàng
         </button>
 
         {/* User Switcher */}
         {partnerUser && (
           <button
             onClick={() => onSwitchUser(partnerUser)}
-            className="text-xs px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition"
+            className="text-xs px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 border border-white/10 transition font-medium"
             title="Đổi nhân vật điều khiển"
           >
             Đổi sang: {partnerUser.username}
@@ -130,12 +119,12 @@ export function HeaderBar({
           {isWsConnected ? (
             <>
               <Wifi className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Realtime</span>
+              <span className="hidden sm:inline font-medium">Realtime</span>
             </>
           ) : (
             <>
               <WifiOff className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Mất kết nối</span>
+              <span className="hidden sm:inline font-medium">Mất kết nối</span>
             </>
           )}
         </div>

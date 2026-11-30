@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useImperativeHandle, forwardRef } from "react";
 import * as Phaser from "phaser";
-import { IsometricScene } from "./IsometricScene";
+import { IsometricScene, SceneCallbacks } from "./IsometricScene";
 import { PositionSync, ChatMessage } from "@/types/interaction";
 
 export interface PhaserCanvasHandle {
@@ -10,12 +10,13 @@ export interface PhaserCanvasHandle {
   showSpeechBubble: (chat: ChatMessage) => void;
 }
 
-interface PhaserCanvasProps {
-  onLocalMove?: (x: number, y: number, anim: string) => void;
-}
+interface PhaserCanvasProps extends SceneCallbacks {}
 
 const PhaserCanvas = forwardRef<PhaserCanvasHandle, PhaserCanvasProps>(
-  ({ onLocalMove }, ref) => {
+  (
+    { onLocalMove, onInteractDesk, onInteractPet, onInteractGym },
+    ref
+  ) => {
     const parentRef = useRef<HTMLDivElement>(null);
     const gameRef = useRef<Phaser.Game | null>(null);
     const sceneRef = useRef<IsometricScene | null>(null);
@@ -38,8 +39,12 @@ const PhaserCanvas = forwardRef<PhaserCanvasHandle, PhaserCanvasProps>(
       const config: Phaser.Types.Core.GameConfig = {
         type: Phaser.AUTO,
         parent: parentRef.current,
-        width: 800,
-        height: 480,
+        width: "100%",
+        height: "100%",
+        scale: {
+          mode: Phaser.Scale.RESIZE,
+          autoCenter: Phaser.Scale.CENTER_BOTH,
+        },
         transparent: true,
         physics: {
           default: "arcade",
@@ -51,11 +56,13 @@ const PhaserCanvas = forwardRef<PhaserCanvasHandle, PhaserCanvasProps>(
       const game = new Phaser.Game(config);
       gameRef.current = game;
 
-      // Pass initial callback after scene boot
       game.events.once("ready", () => {
         scene.init({
           callbacks: {
             onLocalMove,
+            onInteractDesk,
+            onInteractPet,
+            onInteractGym,
           },
         });
       });
@@ -66,15 +73,11 @@ const PhaserCanvas = forwardRef<PhaserCanvasHandle, PhaserCanvasProps>(
           gameRef.current = null;
         }
       };
-    }, [onLocalMove]);
+    }, [onLocalMove, onInteractDesk, onInteractPet, onInteractGym]);
 
     return (
-      <div className="relative rounded-2xl overflow-hidden border border-slate-700/60 shadow-2xl bg-gradient-to-b from-[#1b172a] to-[#252038]">
-        <div ref={parentRef} className="w-[800px] h-[480px] mx-auto" />
-        <div className="absolute top-3 left-3 bg-slate-900/80 backdrop-blur px-3 py-1.5 rounded-full text-xs text-slate-300 border border-slate-700/50 flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-          <span>Điều khiển: Phím Mũi tên / WASD hoặc Click chuột</span>
-        </div>
+      <div className="relative w-full h-full overflow-hidden select-none">
+        <div ref={parentRef} className="w-full h-full" />
       </div>
     );
   }

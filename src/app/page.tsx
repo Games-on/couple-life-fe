@@ -4,14 +4,12 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import { HeaderBar } from "@/components/ui/HeaderBar";
 import { GameContainer } from "@/components/game/GameContainer";
 import { PhaserCanvasHandle } from "@/components/game/PhaserCanvas";
-import { QuestPanel } from "@/components/ui/QuestPanel";
-import { StickyNoteBoard } from "@/components/ui/StickyNoteBoard";
+import { RightHudDrawer } from "@/components/ui/RightHudDrawer";
 import { ChatBubbleInput } from "@/components/ui/ChatBubbleInput";
+import { PetCard } from "@/components/ui/PetCard";
 import { ShopModal } from "@/components/ui/ShopModal";
 import { DepositModal } from "@/components/ui/DepositModal";
 import { CreateQuestModal } from "@/components/ui/CreateQuestModal";
-import { PetCard } from "@/components/ui/PetCard";
-import { DailyLearningModal } from "@/components/ui/DailyLearningModal";
 
 import { useRoomSocket } from "@/hooks/useRoomSocket";
 import { coupleService } from "@/services/coupleService";
@@ -49,13 +47,14 @@ export default function Home() {
   const [pet, setPet] = useState<PetResponse | null>(null);
   const [learnings, setLearnings] = useState<DailyLearningResponse[]>([]);
 
-  // UI state
+  // UI Drawer & Modal States
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<"quests" | "notes" | "learnings">("quests");
   const [questLoading, setQuestLoading] = useState(true);
   const [questError, setQuestError] = useState<string | null>(null);
   const [isShopOpen, setIsShopOpen] = useState(false);
   const [isDepositOpen, setIsDepositOpen] = useState(false);
   const [isCreateQuestOpen, setIsCreateQuestOpen] = useState(false);
-  const [isJournalOpen, setIsJournalOpen] = useState(false);
   const [notification, setNotification] = useState<string | null>(null);
 
   const showNotification = (msg: string) => {
@@ -90,41 +89,34 @@ export default function Home() {
       setQuestLoading(true);
       setQuestError(null);
 
-      // 1. Fetch Couple Room
       const coupleData = await coupleService.getByRoomName("our-home");
       setCouple(coupleData);
 
-      // 2. Fetch Users
       const usersData = await userService.getByCoupleId(coupleData.id);
       if (usersData.length > 0) {
         setCurrentUser(usersData[0]);
         setPartnerUser(usersData[1] || null);
       }
 
-      // 3. Fetch Quests
       const questsData = await questService.getByCoupleId(coupleData.id);
       setQuests(questsData);
 
-      // 4. Fetch Shop Items
       const itemsData = await inventoryService.getItems();
       setShopItems(itemsData);
 
-      // 5. Fetch Sticky Notes
       const notesData = await stickyNoteService.getByCoupleId(coupleData.id);
       setNotes(notesData);
 
-      // 6. Fetch Pet
       const petData = await petService.getPet(coupleData.id);
       setPet(petData);
 
-      // 7. Fetch Learnings
       const learningsData = await dailyLearningService.getByCoupleId(coupleData.id);
       setLearnings(learningsData);
     } catch (err) {
       console.error("Failed to load initial data", err);
       setQuestError("Không thể kết nối đến máy chủ Backend (Spring Boot). Đang chạy chế độ dữ liệu mẫu.");
 
-      // Graceful fallback for offline demo
+      // Offline fallback
       setCouple({
         id: 1,
         roomName: "our-home",
@@ -186,9 +178,9 @@ export default function Home() {
       setCouple(res.couple);
 
       if (res.coOpBonusAwarded) {
-        showNotification("🎉 Chúc mừng! Cả hai đã hoàn thành 100% nhiệm vụ hôm nay! Nhận thêm +20% vào Quỹ Chung!");
+        showNotification("🎉 Tuyệt vời! Cả hai đã hoàn thành 100% nhiệm vụ hôm nay! +20% Quỹ Chung!");
       } else {
-        showNotification(`✨ Đã hoàn thành nhiệm vụ: +${res.quest.expReward} EXP, +${res.quest.goldReward} Gold!`);
+        showNotification(`✨ Hoàn thành mục tiêu: +${res.quest.expReward} EXP, +${res.quest.goldReward} Gold!`);
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Hoàn thành nhiệm vụ thất bại";
@@ -213,7 +205,7 @@ export default function Home() {
     try {
       await inventoryService.purchaseItem(dto);
       setIsShopOpen(false);
-      showNotification("🛍️ Mua vật phẩm thành công!");
+      showNotification("🛍️ Mua thành công! Tài sản mới đã được bài trí vào tổ ấm!");
       loadInitialData();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Giao dịch thất bại";
@@ -270,7 +262,7 @@ export default function Home() {
         amount: 20,
       });
       setPet(updated);
-      showNotification("🍖 Đã cho Bé Rồng ăn! Độ no phục hồi +20%");
+      showNotification("🍖 Đã cho Bé Rồng ăn no nê!");
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Cho thú cưng ăn thất bại";
       showNotification(`❌ ${message}`);
@@ -306,16 +298,33 @@ export default function Home() {
     });
   };
 
+  // In-Game Proximity Trigger Handlers
+  const handleInteractDesk = () => {
+    setDrawerTab("notes");
+    setIsDrawerOpen(true);
+    showNotification("📝 Bạn đang ở Bàn Học: Đã mở Giấy Nhắn & Sổ Tri Thức!");
+  };
+
+  const handleInteractPet = () => {
+    handleFeedPet();
+  };
+
+  const handleInteractGym = () => {
+    setDrawerTab("quests");
+    setIsDrawerOpen(true);
+    showNotification("💪 Bạn đang ở Khu Vực Thể Chất: Hãy hoàn thành bài tập hôm nay!");
+  };
+
   return (
-    <div className="flex-1 flex flex-col">
+    <div className="relative w-screen h-screen overflow-hidden flex flex-col bg-[#131022]">
       {/* Toast Notification */}
       {notification && (
-        <div className="fixed top-16 right-6 z-50 bg-[#2b2640] border border-pink-500/60 shadow-xl px-4 py-2.5 rounded-xl text-xs text-white flex items-center gap-2 animate-bounce">
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-[#1e1b2e]/95 border border-pink-500/70 shadow-2xl px-5 py-2.5 rounded-2xl text-xs text-white font-semibold flex items-center gap-2 animate-bounce">
           {notification}
         </div>
       )}
 
-      {/* Top Bar */}
+      {/* Top Glassmorphic HUD Bar */}
       <HeaderBar
         couple={couple}
         currentUser={currentUser}
@@ -327,37 +336,57 @@ export default function Home() {
         }}
         onOpenShop={() => setIsShopOpen(true)}
         onOpenDeposit={() => setIsDepositOpen(true)}
-        onOpenJournal={() => setIsJournalOpen(true)}
         isWsConnected={isConnected}
       />
 
-      {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Column: 2D Isometric Living Room & Chat & Pet (7 cols) */}
-        <div className="lg:col-span-7 flex flex-col gap-4">
-          <GameContainer ref={phaserRef} onLocalMove={handleLocalMove} />
-          <ChatBubbleInput onSendMessage={handleLocalChat} />
-          <PetCard pet={pet} onFeed={handleFeedPet} />
-        </div>
+      {/* Hero Canvas Area (Full Viewport Stage) */}
+      <div className="flex-1 w-full h-full relative overflow-hidden">
+        <GameContainer
+          ref={phaserRef}
+          onLocalMove={handleLocalMove}
+          onInteractDesk={handleInteractDesk}
+          onInteractPet={handleInteractPet}
+          onInteractGym={handleInteractGym}
+        />
 
-        {/* Right Column: Quests & Sticky Notes (5 cols) */}
-        <div className="lg:col-span-5 flex flex-col gap-4">
-          <QuestPanel
-            quests={quests}
-            loading={questLoading}
-            error={questError}
-            onCompleteQuest={handleCompleteQuest}
-            onOpenCreateModal={() => setIsCreateQuestOpen(true)}
-          />
-          <StickyNoteBoard
-            notes={notes}
-            coupleId={couple?.id || 1}
-            userId={currentUser?.id || 1}
-            onAddNote={handleAddNote}
-            onDeleteNote={handleDeleteNote}
-          />
+        {/* Collapsible Right HUD Drawer */}
+        <RightHudDrawer
+          isOpen={isDrawerOpen}
+          onToggle={() => setIsDrawerOpen((prev) => !prev)}
+          initialTab={drawerTab}
+          quests={quests}
+          questLoading={questLoading}
+          questError={questError}
+          onCompleteQuest={handleCompleteQuest}
+          onOpenCreateQuest={() => setIsCreateQuestOpen(true)}
+          notes={notes}
+          coupleId={couple?.id || 1}
+          userId={currentUser?.id || 1}
+          onAddNote={handleAddNote}
+          onDeleteNote={handleDeleteNote}
+          learnings={learnings}
+          onAddLearning={handleAddLearning}
+        />
+
+        {/* Bottom Floating Bar */}
+        <div className="absolute bottom-5 left-5 right-5 z-20 flex flex-wrap items-center justify-between gap-4 pointer-events-none">
+          {/* Bottom-Left: Floating Mini Pet Widget */}
+          <div className="pointer-events-auto">
+            <PetCard pet={pet} onFeed={handleFeedPet} />
+          </div>
+
+          {/* Bottom-Center: Floating Speech Bubble Chat Input */}
+          <div className="pointer-events-auto flex-1 max-w-lg mx-auto">
+            <ChatBubbleInput onSendMessage={handleLocalChat} />
+          </div>
+
+          {/* Bottom-Right: Keyboard Controls Hint */}
+          <div className="pointer-events-auto hidden md:flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-900/80 backdrop-blur-md border border-white/10 text-xs text-slate-300 shadow-xl">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span>Phím Mũi tên / WASD hoặc Click sàn</span>
+          </div>
         </div>
-      </main>
+      </div>
 
       {/* Modals */}
       <ShopModal
@@ -384,15 +413,6 @@ export default function Home() {
         coupleId={couple?.id || 1}
         assigneeId={currentUser?.id || 1}
         onCreate={handleCreateQuest}
-      />
-
-      <DailyLearningModal
-        isOpen={isJournalOpen}
-        onClose={() => setIsJournalOpen(false)}
-        learnings={learnings}
-        coupleId={couple?.id || 1}
-        userId={currentUser?.id || 1}
-        onAddLearning={handleAddLearning}
       />
     </div>
   );

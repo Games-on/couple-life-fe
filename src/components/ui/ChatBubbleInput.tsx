@@ -23,14 +23,14 @@ export function ChatBubbleInput({ onSendMessage }: ChatBubbleInputProps) {
   };
 
   return (
-    <div className="w-full bg-[#1e1b2e] border border-slate-700/60 rounded-2xl p-3 shadow-xl flex flex-wrap items-center justify-between gap-3">
+    <div className="bg-[#1e1b2e]/90 backdrop-blur-xl border border-white/10 rounded-2xl p-2 px-3 shadow-2xl flex items-center gap-2 max-w-xl w-full">
       {/* Emoji Bar */}
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1 shrink-0">
         {emojis.map((emoji) => (
           <button
             key={emoji}
             onClick={() => handleSend("", emoji)}
-            className="w-7 h-7 rounded-lg bg-[#2b2640] hover:bg-[#393254] text-sm flex items-center justify-center transition active:scale-95"
+            className="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/15 text-sm flex items-center justify-center transition active:scale-95"
             title={`Gửi biểu cảm ${emoji}`}
           >
             {emoji}
@@ -38,23 +38,25 @@ export function ChatBubbleInput({ onSendMessage }: ChatBubbleInputProps) {
         ))}
       </div>
 
+      <div className="w-[1px] h-5 bg-white/15 mx-1" />
+
       {/* Input */}
-      <form onSubmit={handleSubmit} className="flex-1 flex gap-2 min-w-[240px]">
+      <form onSubmit={handleSubmit} className="flex-1 flex items-center gap-2">
         <div className="relative flex-1">
-          <MessageSquare className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+          <MessageSquare className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            placeholder="Nói gì đó để bong bóng thoại hiện lên..."
-            className="w-full bg-[#2b2640] border border-slate-700/60 rounded-xl pl-9 pr-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-pink-500 transition"
+            placeholder="Nói gì đó hoặc chat bong bóng thoại..."
+            className="w-full bg-white/5 border border-white/10 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:border-pink-500 transition"
           />
         </div>
         <button
           type="submit"
-          className="px-3 py-1.5 rounded-xl bg-pink-500 hover:bg-pink-600 text-white font-medium text-xs flex items-center gap-1.5 transition active:scale-95 shadow"
+          className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600 text-white font-semibold text-xs flex items-center gap-1 shadow transition active:scale-95 shrink-0"
         >
-          <Send className="w-3.5 h-3.5" /> Nói
+          <Send className="w-3 h-3" /> Nói
         </button>
       </form>
     </div>
