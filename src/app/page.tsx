@@ -10,6 +10,8 @@ import { ChatBubbleInput } from "@/components/ui/ChatBubbleInput";
 import { ShopModal } from "@/components/ui/ShopModal";
 import { DepositModal } from "@/components/ui/DepositModal";
 import { CreateQuestModal } from "@/components/ui/CreateQuestModal";
+import { PetCard } from "@/components/ui/PetCard";
+import { DailyLearningModal } from "@/components/ui/DailyLearningModal";
 
 import { useRoomSocket } from "@/hooks/useRoomSocket";
 import { coupleService } from "@/services/coupleService";
@@ -18,11 +20,15 @@ import { questService } from "@/services/questService";
 import { economyService } from "@/services/economyService";
 import { inventoryService } from "@/services/inventoryService";
 import { stickyNoteService } from "@/services/stickyNoteService";
+import { petService } from "@/services/petService";
+import { dailyLearningService } from "@/services/dailyLearningService";
 
 import { CoupleResponse } from "@/types/couple";
 import { UserResponse } from "@/types/user";
 import { QuestResponse, CreateQuestRequest } from "@/types/quest";
 import { ItemResponse, PurchaseItemRequest } from "@/types/inventory";
+import { PetResponse } from "@/types/pet";
+import { DailyLearningResponse, CreateDailyLearningRequest } from "@/types/journal";
 import {
   StickyNoteResponse,
   CreateStickyNoteRequest,
@@ -40,6 +46,8 @@ export default function Home() {
   const [quests, setQuests] = useState<QuestResponse[]>([]);
   const [shopItems, setShopItems] = useState<ItemResponse[]>([]);
   const [notes, setNotes] = useState<StickyNoteResponse[]>([]);
+  const [pet, setPet] = useState<PetResponse | null>(null);
+  const [learnings, setLearnings] = useState<DailyLearningResponse[]>([]);
 
   // UI state
   const [questLoading, setQuestLoading] = useState(true);
@@ -47,6 +55,7 @@ export default function Home() {
   const [isShopOpen, setIsShopOpen] = useState(false);
   const [isDepositOpen, setIsDepositOpen] = useState(false);
   const [isCreateQuestOpen, setIsCreateQuestOpen] = useState(false);
+  const [isJournalOpen, setIsJournalOpen] = useState(false);
   const [notification, setNotification] = useState<string | null>(null);
 
   const showNotification = (msg: string) => {
@@ -75,7 +84,7 @@ export default function Home() {
     onChatReceived: handlePartnerChat,
   });
 
-  // Load Initial Data
+  // Load Initial Data from PostgreSQL backend
   const loadInitialData = useCallback(async () => {
     try {
       setQuestLoading(true);
@@ -103,6 +112,14 @@ export default function Home() {
       // 5. Fetch Sticky Notes
       const notesData = await stickyNoteService.getByCoupleId(coupleData.id);
       setNotes(notesData);
+
+      // 6. Fetch Pet
+      const petData = await petService.getPet(coupleData.id);
+      setPet(petData);
+
+      // 7. Fetch Learnings
+      const learningsData = await dailyLearningService.getByCoupleId(coupleData.id);
+      setLearnings(learningsData);
     } catch (err) {
       console.error("Failed to load initial data", err);
       setQuestError("Không thể kết nối đến máy chủ Backend (Spring Boot). Đang chạy chế độ dữ liệu mẫu.");
@@ -111,7 +128,7 @@ export default function Home() {
       setCouple({
         id: 1,
         roomName: "our-home",
-        coupleGold: 200,
+        coupleGold: 250,
         houseLevel: 1,
         activeCarId: null,
         streakDays: 3,
@@ -139,6 +156,15 @@ export default function Home() {
         weaExp: 60,
         chaExp: 50,
         equippedOutfitId: null,
+      });
+      setPet({
+        id: 1,
+        coupleId: 1,
+        name: "Bé Rồng Lửa",
+        stage: "EGG",
+        hunger: 100,
+        streakProgress: 3,
+        isHatched: false,
       });
     } finally {
       setQuestLoading(false);
@@ -188,7 +214,6 @@ export default function Home() {
       await inventoryService.purchaseItem(dto);
       setIsShopOpen(false);
       showNotification("🛍️ Mua vật phẩm thành công!");
-      // Reload balance
       loadInitialData();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Giao dịch thất bại";
@@ -236,6 +261,34 @@ export default function Home() {
     }
   };
 
+  // Feed Pet
+  const handleFeedPet = async () => {
+    if (!couple) return;
+    try {
+      const updated = await petService.feedPet({
+        coupleId: couple.id,
+        amount: 20,
+      });
+      setPet(updated);
+      showNotification("🍖 Đã cho Bé Rồng ăn! Độ no phục hồi +20%");
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Cho thú cưng ăn thất bại";
+      showNotification(`❌ ${message}`);
+    }
+  };
+
+  // Add Daily Learning
+  const handleAddLearning = async (dto: CreateDailyLearningRequest) => {
+    try {
+      const created = await dailyLearningService.createLearning(dto);
+      setLearnings((prev) => [created, ...prev]);
+      showNotification("📖 Đã lưu bài học vào Sổ Nhật Ký Tri Thức!");
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Lưu nhật ký thất bại";
+      showNotification(`❌ ${message}`);
+    }
+  };
+
   // Local movement broadcast
   const handleLocalMove = (x: number, y: number, anim: string) => {
     sendMovement(x, y, anim);
@@ -274,15 +327,17 @@ export default function Home() {
         }}
         onOpenShop={() => setIsShopOpen(true)}
         onOpenDeposit={() => setIsDepositOpen(true)}
+        onOpenJournal={() => setIsJournalOpen(true)}
         isWsConnected={isConnected}
       />
 
       {/* Main Container */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Column: 2D Isometric Living Room & Chat (7 cols) */}
+        {/* Left Column: 2D Isometric Living Room & Chat & Pet (7 cols) */}
         <div className="lg:col-span-7 flex flex-col gap-4">
           <GameContainer ref={phaserRef} onLocalMove={handleLocalMove} />
           <ChatBubbleInput onSendMessage={handleLocalChat} />
+          <PetCard pet={pet} onFeed={handleFeedPet} />
         </div>
 
         {/* Right Column: Quests & Sticky Notes (5 cols) */}
@@ -329,6 +384,15 @@ export default function Home() {
         coupleId={couple?.id || 1}
         assigneeId={currentUser?.id || 1}
         onCreate={handleCreateQuest}
+      />
+
+      <DailyLearningModal
+        isOpen={isJournalOpen}
+        onClose={() => setIsJournalOpen(false)}
+        learnings={learnings}
+        coupleId={couple?.id || 1}
+        userId={currentUser?.id || 1}
+        onAddLearning={handleAddLearning}
       />
     </div>
   );
