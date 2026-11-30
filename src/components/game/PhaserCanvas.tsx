@@ -2,19 +2,39 @@
 
 import { useEffect, useRef, useImperativeHandle, forwardRef } from "react";
 import * as Phaser from "phaser";
-import { IsometricScene, SceneCallbacks } from "./IsometricScene";
+import { IsometricScene, SceneCallbacks, SceneConfigData } from "./IsometricScene";
 import { PositionSync, ChatMessage } from "@/types/interaction";
 
 export interface PhaserCanvasHandle {
   updatePartnerPosition: (data: PositionSync) => void;
   showSpeechBubble: (chat: ChatMessage) => void;
+  setHouseLevel: (level: number) => void;
+  setOutfits: (p1: string, p2: string) => void;
+  setTimeOfDay: (time: "day" | "sunset" | "night") => void;
 }
 
-interface PhaserCanvasProps extends SceneCallbacks {}
+export interface PhaserCanvasProps extends SceneCallbacks {
+  houseLevel?: number;
+  p1Outfit?: string;
+  p2Outfit?: string;
+  timeOfDay?: "day" | "sunset" | "night";
+}
 
 const PhaserCanvas = forwardRef<PhaserCanvasHandle, PhaserCanvasProps>(
   (
-    { onLocalMove, onInteractDesk, onInteractPet, onInteractGym },
+    {
+      onLocalMove,
+      onInteractDesk,
+      onInteractPet,
+      onInteractGym,
+      onInteractFountain,
+      onInteractPool,
+      onInteractGarage,
+      houseLevel = 1,
+      p1Outfit = "cozy",
+      p2Outfit = "cozy",
+      timeOfDay = "day",
+    },
     ref
   ) => {
     const parentRef = useRef<HTMLDivElement>(null);
@@ -28,7 +48,37 @@ const PhaserCanvas = forwardRef<PhaserCanvasHandle, PhaserCanvasProps>(
       showSpeechBubble: (chat: ChatMessage) => {
         sceneRef.current?.showSpeechBubble(chat);
       },
+      setHouseLevel: (level: number) => {
+        sceneRef.current?.setHouseLevel(level);
+      },
+      setOutfits: (p1: string, p2: string) => {
+        sceneRef.current?.setOutfits(p1, p2);
+      },
+      setTimeOfDay: (time: "day" | "sunset" | "night") => {
+        sceneRef.current?.setTimeOfDay(time);
+      },
     }));
+
+    // Update house level dynamically if prop changes
+    useEffect(() => {
+      if (sceneRef.current) {
+        sceneRef.current.setHouseLevel(houseLevel);
+      }
+    }, [houseLevel]);
+
+    // Update outfits dynamically if prop changes
+    useEffect(() => {
+      if (sceneRef.current) {
+        sceneRef.current.setOutfits(p1Outfit, p2Outfit);
+      }
+    }, [p1Outfit, p2Outfit]);
+
+    // Update time of day dynamically if prop changes
+    useEffect(() => {
+      if (sceneRef.current) {
+        sceneRef.current.setTimeOfDay(timeOfDay);
+      }
+    }, [timeOfDay]);
 
     useEffect(() => {
       if (!parentRef.current || gameRef.current) return;
@@ -56,15 +106,24 @@ const PhaserCanvas = forwardRef<PhaserCanvasHandle, PhaserCanvasProps>(
       const game = new Phaser.Game(config);
       gameRef.current = game;
 
+      const sceneConfig: SceneConfigData = {
+        callbacks: {
+          onLocalMove,
+          onInteractDesk,
+          onInteractPet,
+          onInteractGym,
+          onInteractFountain,
+          onInteractPool,
+          onInteractGarage,
+        },
+        houseLevel,
+        p1Outfit,
+        p2Outfit,
+        timeOfDay,
+      };
+
       game.events.once("ready", () => {
-        scene.init({
-          callbacks: {
-            onLocalMove,
-            onInteractDesk,
-            onInteractPet,
-            onInteractGym,
-          },
-        });
+        scene.init(sceneConfig);
       });
 
       return () => {
@@ -73,7 +132,15 @@ const PhaserCanvas = forwardRef<PhaserCanvasHandle, PhaserCanvasProps>(
           gameRef.current = null;
         }
       };
-    }, [onLocalMove, onInteractDesk, onInteractPet, onInteractGym]);
+    }, [
+      onLocalMove,
+      onInteractDesk,
+      onInteractPet,
+      onInteractGym,
+      onInteractFountain,
+      onInteractPool,
+      onInteractGarage,
+    ]);
 
     return (
       <div className="relative w-full h-full overflow-hidden select-none">

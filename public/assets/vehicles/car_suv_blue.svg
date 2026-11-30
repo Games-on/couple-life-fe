@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 140" width="200" height="140">
+  <ellipse cx="100" cy="100" rx="80" ry="26" fill="#000000" opacity="0.35" filter="blur(4px)"/>
+  <!-- Navy Blue SUV Body -->
+  <polygon points="30,85 125,132 175,98 80,50" fill="#2b6cb0"/>
+  <polygon points="30,85 125,132 125,120 30,72" fill="#1a365d"/>
+  <polygon points="125,132 175,98 175,86 125,120" fill="#2c5282"/>
+  <!-- Tall SUV Cabin -->
+  <polygon points="50,65 110,95 155,70 95,40" fill="#2d3748"/>
+  <polygon points="55,65 108,92 150,68 97,42" fill="#90cdf4" opacity="0.85"/>
+  <!-- Roof Rack Rails -->
+  <line x1="70" y1="48" x2="135" y2="62" stroke="#e2e8f0" stroke-width="3"/>
+  <!-- Headlights -->
+  <polygon points="118,127 130,132 132,126 120,121" fill="#ffffff" filter="drop-shadow(0 0 6px #63b3ed)"/>
+  <!-- Rugged Big Wheels -->
+  <ellipse cx="65" cy="98" rx="12" ry="18" fill="#171923"/>
+  <ellipse cx="65" cy="98" rx="6" ry="10" fill="#718096"/>
+  <ellipse cx="140" cy="115" rx="12" ry="18" fill="#171923"/>
+  <ellipse cx="140" cy="115" rx="6" ry="10" fill="#718096"/>
+</svg>

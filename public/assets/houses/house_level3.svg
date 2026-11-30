@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 440" width="540" height="440">
+  <defs>
+    <filter id="shadow3" x="-10%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="12" stdDeviation="10" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+    <linearGradient id="poolWater" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38b2ac"/>
+      <stop offset="50%" stop-color="#319795"/>
+      <stop offset="100%" stop-color="#285e61"/>
+    </linearGradient>
+    <linearGradient id="goldInterior" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fefcbf"/>
+      <stop offset="50%" stop-color="#f6ad55"/>
+      <stop offset="100%" stop-color="#dd6b20"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Ground Plot Platform -->
+  <polygon points="270,420 510,300 270,180 30,300" fill="#1a202c" opacity="0.4"/>
+  <polygon points="270,400 480,295 270,190 60,295" fill="#2d3748"/>
+
+  <!-- Plunge Swimming Pool at Front Deck -->
+  <polygon points="210,370 330,310 330,280 210,340" fill="url(#poolWater)" filter="url(#shadow3)"/>
+  <!-- Pool Water Ripples -->
+  <ellipse cx="270" cy="325" rx="35" ry="12" fill="none" stroke="#e6fffa" stroke-width="2" opacity="0.75"/>
+  <ellipse cx="270" cy="325" rx="20" ry="6" fill="none" stroke="#b2f5ea" stroke-width="1.5" opacity="0.85"/>
+  <!-- Pool Ladder & Deck Chairs -->
+  <line x1="320" y1="290" x2="320" y2="305" stroke="#cbd5e0" stroke-width="2"/>
+  <line x1="325" y1="287" x2="325" y2="302" stroke="#cbd5e0" stroke-width="2"/>
+
+  <!-- Villa Level 1 (Ground Floor) -->
+  <polygon points="120,290 270,365 270,225 120,150" fill="#4a5568"/>
+  <polygon points="270,365 420,290 420,150 270,225" fill="#edf2f7"/>
+
+  <!-- Ground Floor Full Height Panoramic Window -->
+  <polygon points="290,320 390,270 390,180 290,230" fill="url(#goldInterior)"/>
+  <polygon points="290,320 390,270 390,180 290,230" stroke="#ffffff" stroke-width="3" fill="none"/>
+  <line x1="340" y1="205" x2="340" y2="295" stroke="#ffffff" stroke-width="2"/>
+
+  <!-- Villa Level 2 (Second Floor Cantilevered Master Suite) -->
+  <polygon points="140,190 290,265 290,135 140,60" fill="#2d3748"/>
+  <polygon points="290,265 440,190 440,60 290,135" fill="#f7fafc"/>
+
+  <!-- Level 2 Balcony with Glass Railing -->
+  <polygon points="280,275 420,205 420,190 280,260" fill="#63b3ed" opacity="0.75"/>
+  <line x1="280" y1="260" x2="420" y2="190" stroke="#ffffff" stroke-width="3"/>
+
+  <!-- Level 2 Window Glowing Warmly -->
+  <polygon points="310,185 410,135 410,85 310,135" fill="url(#goldInterior)"/>
+  <polygon points="310,185 410,135 410,85 310,135" stroke="#ffffff" stroke-width="2.5" fill="none"/>
+
+  <!-- Rooftop Garden Terrace & Pergola -->
+  <polygon points="130,65 290,145 450,65 290,-15" fill="#2d3748" filter="url(#shadow3)"/>
+  <!-- Pergola Beams -->
+  <line x1="320" y1="95" x2="400" y2="55" stroke="#744210" stroke-width="4"/>
+  <line x1="340" y1="105" x2="420" y2="65" stroke="#744210" stroke-width="4"/>
+  <line x1="360" y1="115" x2="440" y2="75" stroke="#744210" stroke-width="4"/>
+  <!-- String Fairy Lights on Pergola -->
+  <circle cx="340" cy="80" r="3" fill="#fefcbf" filter="drop-shadow(0 0 4px #ecc94b)"/>
+  <circle cx="370" cy="75" r="3" fill="#fefcbf" filter="drop-shadow(0 0 4px #ecc94b)"/>
+  <circle cx="400" cy="70" r="3" fill="#fefcbf" filter="drop-shadow(0 0 4px #ecc94b)"/>
+
+  <!-- Car Port with Luxury Blue SUV -->
+  <ellipse cx="140" cy="330" rx="42" ry="18" fill="#000000" opacity="0.35"/>
+  <!-- Blue SUV Body -->
+  <polygon points="105,325 155,350 180,335 130,310" fill="#2b6cb0"/>
+  <polygon points="115,318 145,333 165,323 135,308" fill="#90cdf4"/>
+  <circle cx="125" cy="340" r="6" fill="#1a202c"/>
+  <circle cx="160" cy="345" r="6" fill="#1a202c"/>
+</svg>

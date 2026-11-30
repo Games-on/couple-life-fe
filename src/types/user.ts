@@ -2,6 +2,7 @@ export interface UserResponse {
   id: number;
   coupleId: number;
   username: string;
+  role?: string;
   personalGold: number;
   level: number;
   strExp: number;

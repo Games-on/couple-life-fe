@@ -13,6 +13,7 @@ export interface ChatMessage {
   username: string;
   message: string;
   emoji?: string;
+  timestamp?: string;
 }
 
 export interface StickyNoteResponse {

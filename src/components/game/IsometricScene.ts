@@ -6,6 +6,17 @@ export interface SceneCallbacks {
   onInteractDesk?: () => void;
   onInteractPet?: () => void;
   onInteractGym?: () => void;
+  onInteractFountain?: () => void;
+  onInteractPool?: () => void;
+  onInteractGarage?: () => void;
+}
+
+export interface SceneConfigData {
+  callbacks?: SceneCallbacks;
+  houseLevel?: number;
+  p1Outfit?: string;
+  p2Outfit?: string;
+  timeOfDay?: "day" | "sunset" | "night";
 }
 
 export class IsometricScene extends Phaser.Scene {
@@ -13,13 +24,23 @@ export class IsometricScene extends Phaser.Scene {
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasdKeys!: { [key: string]: Phaser.Input.Keyboard.Key };
 
+  // Environment & Configuration
+  private houseLevel: number = 1;
+  private p1Outfit: string = "cozy";
+  private p2Outfit: string = "cozy";
+  private timeOfDay: "day" | "sunset" | "night" = "day";
+
   // Characters
   private player1!: Phaser.GameObjects.Container;
   private player2!: Phaser.GameObjects.Container;
-  private p1AvatarGraphics!: Phaser.GameObjects.Graphics;
-  private p2AvatarGraphics!: Phaser.GameObjects.Graphics;
-  private p1BubbleContainer?: Phaser.GameObjects.Container;
-  private p2BubbleContainer?: Phaser.GameObjects.Container;
+  private p1Sprite!: Phaser.GameObjects.Sprite | Phaser.GameObjects.Container;
+  private p2Sprite!: Phaser.GameObjects.Sprite | Phaser.GameObjects.Container;
+
+  // Scene Environment Containers
+  private environmentContainer!: Phaser.GameObjects.Container;
+  private ambientOverlay!: Phaser.GameObjects.Rectangle;
+  private fairyLights: Phaser.GameObjects.Arc[] = [];
+  private poolShimmerObjects: Phaser.GameObjects.GameObject[] = [];
 
   // Coordinate system & Origin
   private tileW = 68;
@@ -44,34 +65,55 @@ export class IsometricScene extends Phaser.Scene {
     super({ key: "IsometricScene" });
   }
 
-  init(data: { callbacks?: SceneCallbacks }) {
-    this.callbacks = data.callbacks;
+  init(data: SceneConfigData) {
+    if (data.callbacks) this.callbacks = data.callbacks;
+    if (data.houseLevel) this.houseLevel = data.houseLevel;
+    if (data.p1Outfit) this.p1Outfit = data.p1Outfit;
+    if (data.p2Outfit) this.p2Outfit = data.p2Outfit;
+    if (data.timeOfDay) this.timeOfDay = data.timeOfDay;
+  }
+
+  preload() {
+    // 1. House Visual Tiers
+    this.load.svg("house_1", "/assets/houses/house_level1.svg", { width: 400, height: 320 });
+    this.load.svg("house_2", "/assets/houses/house_level2.svg", { width: 460, height: 360 });
+    this.load.svg("house_3", "/assets/houses/house_level3.svg", { width: 540, height: 440 });
+    this.load.image("mansion_4", "/assets/houses/mansion_level4.jpg");
+
+    // 2. Vehicles
+    this.load.svg("car_hatchback", "/assets/vehicles/car_hatchback_red.svg", { width: 180, height: 120 });
+    this.load.svg("car_suv", "/assets/vehicles/car_suv_blue.svg", { width: 200, height: 140 });
+    this.load.svg("car_supercar", "/assets/vehicles/car_supercar.svg", { width: 220, height: 130 });
+
+    // 3. Props & Interactive Decor
+    this.load.svg("stone_fountain", "/assets/decor/stone_fountain.svg", { width: 160, height: 160 });
+    this.load.svg("study_desk", "/assets/furniture/study_desk.svg", { width: 160, height: 140 });
+    this.load.svg("pet_dragon", "/assets/furniture/pet_dragon.svg", { width: 160, height: 150 });
+
+    // 4. Paper-doll Characters
+    this.load.svg("alex_cozy", "/assets/characters/alex_cozy.svg", { width: 90, height: 108 });
+    this.load.svg("alex_sport", "/assets/characters/alex_sport.svg", { width: 90, height: 108 });
+    this.load.svg("alex_academic", "/assets/characters/alex_academic.svg", { width: 90, height: 108 });
+    this.load.svg("alex_gala", "/assets/characters/alex_gala.svg", { width: 90, height: 108 });
+
+    this.load.svg("sam_cozy", "/assets/characters/sam_cozy.svg", { width: 90, height: 108 });
+    this.load.svg("sam_sport", "/assets/characters/sam_sport.svg", { width: 90, height: 108 });
+    this.load.svg("sam_academic", "/assets/characters/sam_academic.svg", { width: 90, height: 108 });
+    this.load.svg("sam_gala", "/assets/characters/sam_gala.svg", { width: 90, height: 108 });
   }
 
   create() {
-    this.cameras.main.setBackgroundColor("#131022");
+    this.cameras.main.setBackgroundColor("#0f0c1b");
 
-    // 1. Draw Outdoor Grass & Stone Path (Surrounding Yard)
-    this.drawOutdoorYard();
+    // Container holding background estate & house architecture
+    this.environmentContainer = this.add.container(0, 0);
 
-    // 2. Draw Driveway & Parked Hatchback Car
-    this.drawDrivewayAndCar();
+    // Render the active House Level
+    this.renderCurrentEstate();
 
-    // 3. Draw Wooden Porch & Foundation
-    this.drawHouseFoundation();
-
-    // 4. Draw Wooden Floor (10x10 Room)
-    this.drawRoomFloor(10, 10);
-
-    // 5. Draw Wooden House Walls with Window & Trim
-    this.drawHouseWalls();
-
-    // 6. Draw Detailed Furniture & Zones
-    this.drawFurniture();
-
-    // 7. Create Upgraded Chibi Character Avatars
-    this.player1 = this.createChibiCharacter("alex", "Alex (Bạn)", 0x3b82f6, 0x1d4ed8, 0x4a3728);
-    this.player2 = this.createChibiCharacter("sam", "Sam (Người Ấy)", 0xec4899, 0xbe185d, 0x7c3f00);
+    // Create Paper-Doll Character Avatars
+    this.player1 = this.createPaperDollAvatar("alex", "Alex (Bạn)", this.p1Outfit);
+    this.player2 = this.createPaperDollAvatar("sam", "Sam (Người Ấy)", this.p2Outfit);
 
     const p1Iso = this.toIso(this.p1Grid.x, this.p1Grid.y);
     this.player1.setPosition(p1Iso.x, p1Iso.y);
@@ -81,11 +123,23 @@ export class IsometricScene extends Phaser.Scene {
     this.player2.setPosition(p2Iso.x, p2Iso.y);
     this.p2Screen = { x: p2Iso.x, y: p2Iso.y };
 
-    // 8. Create Proximity Floating Tooltip Container
+    // Floating Proximity Tooltip
     this.proximityTooltip = this.createProximityTooltip();
     this.proximityTooltip.setVisible(false);
 
-    // 9. Input Setup
+    // Ambient Lighting & Time of Day Tint Overlay
+    this.ambientOverlay = this.add.rectangle(
+      0,
+      0,
+      this.scale.width * 2,
+      this.scale.height * 2,
+      0x000000,
+      0
+    );
+    this.ambientOverlay.setDepth(900);
+    this.applyTimeOfDayOverlay(this.timeOfDay);
+
+    // Setup Keyboard Controls
     if (this.input.keyboard) {
       this.cursors = this.input.keyboard.createCursorKeys();
       this.wasdKeys = this.input.keyboard.addKeys("W,A,S,D,E,SPACE") as {
@@ -93,8 +147,11 @@ export class IsometricScene extends Phaser.Scene {
       };
     }
 
-    // 10. Click to Move
+    // Click on Ground to Move
     this.input.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
+      // Ignore clicks on UI elements
+      if (pointer.y < 80) return;
+
       const grid = this.fromIso(pointer.x, pointer.y);
       if (grid.x >= 0.5 && grid.x <= 9.5 && grid.y >= 0.5 && grid.y <= 9.5) {
         this.p1Grid = {
@@ -109,33 +166,435 @@ export class IsometricScene extends Phaser.Scene {
       }
     });
 
-    // 11. Key 'E' or Space interaction
-    this.input.keyboard?.on("keydown-E", () => {
-      this.triggerInteraction();
-    });
-    this.input.keyboard?.on("keydown-SPACE", () => {
-      this.triggerInteraction();
-    });
+    // Key 'E' or Space interaction
+    this.input.keyboard?.on("keydown-E", () => this.triggerInteraction());
+    this.input.keyboard?.on("keydown-SPACE", () => this.triggerInteraction());
 
-    // Handle Window Resize dynamically
+    // Window Resize Handling
     this.scale.on("resize", (gameSize: Phaser.Structs.Size) => {
       this.centerScene(gameSize.width, gameSize.height);
+      if (this.ambientOverlay) {
+        this.ambientOverlay.setSize(gameSize.width * 2, gameSize.height * 2);
+      }
     });
     this.centerScene(this.scale.width, this.scale.height);
   }
 
   private centerScene(w: number, h: number) {
-    this.originX = Math.round(w / 2) - 30;
-    this.originY = Math.max(120, Math.round(h * 0.22));
-    // Re-adjust camera if needed
+    this.originX = Math.round(w / 2);
+    this.originY = Math.max(130, Math.round(h * 0.23));
     this.cameras.main.centerOn(this.originX, this.originY + 160);
   }
 
+  // --- ESTATE RENDERING BY TIER ---
+
+  public setHouseLevel(level: number) {
+    if (this.houseLevel === level) return;
+    this.houseLevel = level;
+    this.renderCurrentEstate();
+  }
+
+  public setOutfits(p1: string, p2: string) {
+    this.p1Outfit = p1;
+    this.p2Outfit = p2;
+    this.updateCharacterSprite(this.player1, "alex", p1);
+    this.updateCharacterSprite(this.player2, "sam", p2);
+  }
+
+  public setTimeOfDay(time: "day" | "sunset" | "night") {
+    this.timeOfDay = time;
+    this.applyTimeOfDayOverlay(time);
+  }
+
+  private renderCurrentEstate() {
+    this.environmentContainer.removeAll(true);
+    this.fairyLights = [];
+    this.poolShimmerObjects = [];
+
+    if (this.houseLevel === 4) {
+      // 👑 LEVEL 4: THE LUXURY DREAM MANSION (User's Reference Image)
+      this.renderLevel4LuxuryMansion();
+    } else if (this.houseLevel === 3) {
+      // 🏰 LEVEL 3: CONTEMPORARY 2-STORY VILLA & POOL
+      this.renderLevel3Villa();
+    } else if (this.houseLevel === 2) {
+      // 🏡 LEVEL 2: MODERN TOWNHOUSE & GARDEN + RED HATCHBACK
+      this.renderLevel2Townhouse();
+    } else {
+      // 🏠 LEVEL 1: STARTER COZY TIMBER CABIN
+      this.renderLevel1Cabin();
+    }
+  }
+
+  // --- TIER 4: LUXURY DREAM MANSION ---
+  private renderLevel4LuxuryMansion() {
+    const centerIso = this.toIso(5, 5);
+
+    // 1. Background Estate Illustration
+    if (this.textures.exists("mansion_4")) {
+      const mansionImg = this.add.image(centerIso.x, centerIso.y - 40, "mansion_4");
+      mansionImg.setDisplaySize(720, 720);
+      mansionImg.setDepth(1);
+      this.environmentContainer.add(mansionImg);
+    } else {
+      // Procedural Fallback if texture not yet loaded
+      this.drawProceduralGround(10, 10);
+    }
+
+    // 2. Animated Swimming Pool Water Shimmer (Located near centerIso.x, centerIso.y + 40)
+    const poolG = this.add.graphics();
+    poolG.setDepth(2);
+    poolG.fillStyle(0x38b2ac, 0.25);
+    poolG.fillRoundedRect(centerIso.x - 70, centerIso.y + 35, 95, 65, 8);
+    this.environmentContainer.add(poolG);
+
+    // Ripple highlight tween
+    const ripple = this.add.ellipse(centerIso.x - 22, centerIso.y + 68, 50, 18);
+    ripple.setStrokeStyle(1.5, 0xe6fffa, 0.6);
+    ripple.setDepth(3);
+    this.tweens.add({
+      targets: ripple,
+      scaleX: 1.25,
+      scaleY: 1.25,
+      alpha: { from: 0.8, to: 0.1 },
+      duration: 2200,
+      repeat: -1,
+      yoyo: false,
+    });
+    this.environmentContainer.add(ripple);
+
+    // 3. Twinkling String Fairy Lights on Rooftop Terrace
+    const lightCoords = [
+      { x: centerIso.x - 130, y: centerIso.y - 250 },
+      { x: centerIso.x - 100, y: centerIso.y - 265 },
+      { x: centerIso.x - 70, y: centerIso.y - 275 },
+      { x: centerIso.x - 40, y: centerIso.y - 280 },
+      { x: centerIso.x - 10, y: centerIso.y - 275 },
+      { x: centerIso.x + 20, y: centerIso.y - 265 },
+      { x: centerIso.x + 50, y: centerIso.y - 250 },
+      { x: centerIso.x + 80, y: centerIso.y - 235 },
+      { x: centerIso.x + 110, y: centerIso.y - 220 },
+      { x: centerIso.x + 130, y: centerIso.y - 205 },
+    ];
+
+    lightCoords.forEach((coord, idx) => {
+      const bulb = this.add.circle(coord.x, coord.y, 3.5, 0xfef08a);
+      bulb.setDepth(4);
+      const glow = this.add.circle(coord.x, coord.y, 7, 0xf6ad55, 0.4);
+      glow.setDepth(4);
+
+      // Twinkle animation
+      this.tweens.add({
+        targets: [bulb, glow],
+        alpha: { from: 0.4, to: 1.0 },
+        duration: 1000 + (idx % 4) * 300,
+        yoyo: true,
+        repeat: -1,
+        ease: "Sine.easeInOut",
+      });
+
+      this.fairyLights.push(bulb);
+      this.environmentContainer.add([glow, bulb]);
+    });
+
+    // 4. Interactive Hotspots & Overlay Badges
+    this.createInteractiveHotspot(centerIso.x - 180, centerIso.y + 70, "FOUNTAIN", "⛲ Đài Phun Nước");
+    this.createInteractiveHotspot(centerIso.x - 22, centerIso.y + 68, "POOL", "🏊 Hồ Bơi Vô Cực");
+    this.createInteractiveHotspot(centerIso.x + 130, centerIso.y + 110, "GARAGE", "🏎️ Gara Siêu Xe");
+    this.createInteractiveHotspot(centerIso.x - 90, centerIso.y - 50, "DESK", "📝 Bàn Học & Note");
+    this.createInteractiveHotspot(centerIso.x + 90, centerIso.y - 40, "PET", "🐉 Tổ Ấm Bé Rồng");
+  }
+
+  // --- TIER 3: CONTEMPORARY 2-STORY VILLA ---
+  private renderLevel3Villa() {
+    this.drawProceduralGround(10, 10);
+
+    const centerIso = this.toIso(5, 5);
+
+    // Villa SVG building graphic
+    if (this.textures.exists("house_3")) {
+      const villa = this.add.image(centerIso.x - 40, centerIso.y - 90, "house_3");
+      villa.setDepth(3);
+      this.environmentContainer.add(villa);
+    }
+
+    // Blue SUV Car in driveway
+    if (this.textures.exists("car_suv")) {
+      const suv = this.add.image(centerIso.x - 150, centerIso.y + 80, "car_suv");
+      suv.setDepth(8);
+      this.environmentContainer.add(suv);
+    }
+
+    // Study Desk & Pet Dragon
+    this.renderSharedIndoorProps();
+  }
+
+  // --- TIER 2: MODERN TOWNHOUSE & GARDEN ---
+  private renderLevel2Townhouse() {
+    this.drawProceduralGround(10, 10);
+
+    const centerIso = this.toIso(5, 5);
+
+    // Townhouse SVG
+    if (this.textures.exists("house_2")) {
+      const house2 = this.add.image(centerIso.x - 20, centerIso.y - 70, "house_2");
+      house2.setDepth(3);
+      this.environmentContainer.add(house2);
+    }
+
+    // Hatchback Red Car
+    if (this.textures.exists("car_hatchback")) {
+      const car = this.add.image(centerIso.x - 160, centerIso.y + 60, "car_hatchback");
+      car.setDepth(8);
+      this.environmentContainer.add(car);
+    }
+
+    // Shared indoor props
+    this.renderSharedIndoorProps();
+  }
+
+  // --- TIER 1: STARTER COZY LOG CABIN ---
+  private renderLevel1Cabin() {
+    // 1. Draw Outdoor Grass & Stone Pathway
+    this.drawProceduralGround(10, 10);
+
+    // 2. Cabin House Facade / Foundation
+    const centerIso = this.toIso(5, 5);
+    if (this.textures.exists("house_1")) {
+      const cabin = this.add.image(centerIso.x - 20, centerIso.y - 70, "house_1");
+      cabin.setDepth(3);
+      this.environmentContainer.add(cabin);
+    }
+
+    // 3. Shared indoor props
+    this.renderSharedIndoorProps();
+  }
+
+  // --- SHARED PROPS & INTERACTION ANCHORS ---
+  private renderSharedIndoorProps() {
+    // Study desk at (2, 6)
+    const deskIso = this.toIso(2, 6);
+    if (this.textures.exists("study_desk")) {
+      const desk = this.add.image(deskIso.x, deskIso.y, "study_desk");
+      desk.setDepth(2 + 6 + 4);
+      this.environmentContainer.add(desk);
+    }
+
+    // Baby dragon nest at (4, 8)
+    const petIso = this.toIso(4, 8);
+    if (this.textures.exists("pet_dragon")) {
+      const pet = this.add.image(petIso.x, petIso.y, "pet_dragon");
+      pet.setDepth(4 + 8 + 4);
+      this.environmentContainer.add(pet);
+    }
+  }
+
+  private drawProceduralGround(cols: number, rows: number) {
+    const g = this.add.graphics();
+    g.setDepth(0);
+
+    // Yard lawn around perimeter (-3 to 13)
+    for (let x = -3; x <= 13; x++) {
+      for (let y = -2; y <= 13; y++) {
+        const iso = this.toIso(x, y);
+        const isLawn = (x + y) % 2 === 0;
+
+        if (x >= 0 && x < cols && y >= 0 && y < rows) {
+          // Hardwood indoor floor
+          const woodColor = (x + y) % 2 === 0 ? 0xb7791f : 0x975a16;
+          g.fillStyle(woodColor, 0.95);
+          this.fillIsoDiamond(g, iso.x, iso.y, this.tileW, this.tileH);
+          g.lineStyle(1, 0x744210, 0.3);
+          this.strokeIsoDiamond(g, iso.x, iso.y, this.tileW, this.tileH);
+        } else {
+          // Lush outdoor lawn
+          g.fillStyle(isLawn ? 0x22543d : 0x1c4532, 0.85);
+          this.fillIsoDiamond(g, iso.x, iso.y, this.tileW, this.tileH);
+        }
+      }
+    }
+
+    // Stone pathway from door (5, 10) downwards
+    for (let py = 10; py <= 13; py++) {
+      const iso = this.toIso(5, py);
+      g.fillStyle(0x718096, 0.9);
+      this.fillIsoDiamond(g, iso.x, iso.y, this.tileW * 0.9, this.tileH * 0.9);
+    }
+
+    this.environmentContainer.add(g);
+  }
+
+  private createInteractiveHotspot(
+    x: number,
+    y: number,
+    type: string,
+    label: string
+  ) {
+    const container = this.add.container(x, y);
+    container.setDepth(99);
+
+    const pin = this.add.graphics();
+    pin.fillStyle(0x0f172a, 0.85);
+    pin.lineStyle(1.5, 0xec4899, 0.9);
+    pin.fillRoundedRect(-50, -12, 100, 24, 12);
+    pin.strokeRoundedRect(-50, -12, 100, 24, 12);
+
+    const txt = this.add.text(0, 0, label, {
+      fontSize: "10px",
+      color: "#fbcfe8",
+      fontStyle: "bold",
+    });
+    txt.setOrigin(0.5);
+
+    // Click on Hotspot to trigger
+    container.setSize(100, 24);
+    container.setInteractive({ useHandCursor: true });
+    container.on("pointerdown", () => {
+      this.triggerDirectHotspot(type);
+    });
+
+    container.add([pin, txt]);
+    this.environmentContainer.add(container);
+  }
+
+  private triggerDirectHotspot(type: string) {
+    if (type === "FOUNTAIN") this.callbacks?.onInteractFountain?.();
+    else if (type === "POOL") this.callbacks?.onInteractPool?.();
+    else if (type === "GARAGE") this.callbacks?.onInteractGarage?.();
+    else if (type === "DESK") this.callbacks?.onInteractDesk?.();
+    else if (type === "PET") this.callbacks?.onInteractPet?.();
+  }
+
+  // --- PAPER-DOLL CHARACTER CREATION & ANIMATION ---
+
+  private createPaperDollAvatar(
+    id: "alex" | "sam",
+    displayName: string,
+    outfit: string
+  ): Phaser.GameObjects.Container {
+    const container = this.add.container(0, 0);
+
+    // 1. Soft Dynamic Shadow
+    const shadow = this.add.graphics();
+    shadow.fillStyle(0x000000, 0.35);
+    shadow.fillEllipse(0, 8, 30, 12);
+    container.add(shadow);
+
+    // 2. Character SVG Sprite / Paper-Doll Texture
+    const textureKey = `${id}_${outfit}`;
+    const fallbackKey = `${id}_cozy`;
+    const finalKey = this.textures.exists(textureKey) ? textureKey : fallbackKey;
+
+    let sprite: Phaser.GameObjects.Sprite | Phaser.GameObjects.Container;
+
+    if (this.textures.exists(finalKey)) {
+      const charSprite = this.add.sprite(0, -28, finalKey);
+      charSprite.setScale(0.85);
+
+      // Subtle breathing idle tween
+      this.tweens.add({
+        targets: charSprite,
+        scaleY: 0.88,
+        duration: 1200,
+        yoyo: true,
+        repeat: -1,
+        ease: "Sine.easeInOut",
+      });
+
+      sprite = charSprite;
+    } else {
+      // Procedural Vector Chibi Avatar fallback
+      sprite = this.createFallbackVectorChibi(id);
+    }
+    container.add(sprite);
+
+    // 3. Nameplate Badge with Heart Icon
+    const badge = this.add.container(0, -70);
+    const bg = this.add.graphics();
+    const borderCol = id === "alex" ? 0x3b82f6 : 0xec4899;
+    bg.fillStyle(0x0f172a, 0.88);
+    bg.lineStyle(1.5, borderCol, 0.85);
+    bg.fillRoundedRect(-44, -9, 88, 18, 9);
+    bg.strokeRoundedRect(-44, -9, 88, 18, 9);
+
+    const txt = this.add.text(0, 0, displayName, {
+      fontSize: "10px",
+      color: "#ffffff",
+      fontStyle: "bold",
+    });
+    txt.setOrigin(0.5);
+    badge.add([bg, txt]);
+    container.add(badge);
+
+    return container;
+  }
+
+  private updateCharacterSprite(
+    container: Phaser.GameObjects.Container,
+    id: "alex" | "sam",
+    outfit: string
+  ) {
+    if (!container) return;
+    const textureKey = `${id}_${outfit}`;
+    if (!this.textures.exists(textureKey)) return;
+
+    // Index 1 is the sprite
+    const spriteObj = container.list[1] as Phaser.GameObjects.Sprite;
+    if (spriteObj && spriteObj.setTexture) {
+      spriteObj.setTexture(textureKey);
+    }
+  }
+
+  private createFallbackVectorChibi(id: "alex" | "sam"): Phaser.GameObjects.Container {
+    const g = this.add.graphics();
+    const outfitColor = id === "alex" ? 0x3b82f6 : 0xec4899;
+    const hairColor = id === "alex" ? 0x4a3728 : 0x7c3f00;
+
+    // Body
+    g.fillStyle(outfitColor, 1);
+    g.fillRoundedRect(-10, -20, 20, 18, 4);
+
+    // Head
+    g.fillStyle(0xffdfba, 1);
+    g.fillCircle(0, -30, 13);
+    // Blush
+    g.fillStyle(0xfb7185, 0.6);
+    g.fillCircle(-6, -27, 3);
+    g.fillCircle(6, -27, 3);
+    // Eyes
+    g.fillStyle(0x1a202c, 1);
+    g.fillCircle(-4, -31, 3);
+    g.fillCircle(4, -31, 3);
+    // Hair
+    g.fillStyle(hairColor, 1);
+    g.fillCircle(0, -35, 13);
+    g.fillRoundedRect(-12, -38, 24, 8, 3);
+
+    const cont = this.add.container(0, 0);
+    cont.add(g);
+    return cont;
+  }
+
+  // --- TIME OF DAY AMBIENCE OVERLAY ---
+  private applyTimeOfDayOverlay(time: "day" | "sunset" | "night") {
+    if (!this.ambientOverlay) return;
+
+    if (time === "night") {
+      this.ambientOverlay.setFillStyle(0x090a1a, 0.52);
+    } else if (time === "sunset") {
+      this.ambientOverlay.setFillStyle(0xdd6b20, 0.16);
+    } else {
+      // Day
+      this.ambientOverlay.setFillStyle(0x000000, 0);
+    }
+  }
+
+  // --- GAME TICK & MOVEMENT UPDATE ---
   override update() {
     let moved = false;
     let dx = 0;
     let dy = 0;
-    const speed = 0.06;
+    const speed = 0.065;
 
     if (this.cursors?.left.isDown || this.wasdKeys?.A?.isDown) {
       dx -= speed;
@@ -166,6 +625,13 @@ export class IsometricScene extends Phaser.Scene {
       this.player1.setPosition(iso.x, iso.y + bounce);
       this.player1.setDepth(nextX + nextY + 10);
 
+      // Facing direction flip
+      const sprite = this.player1.list[1] as Phaser.GameObjects.Sprite;
+      if (sprite && sprite.setFlipX) {
+        if (dx < 0) sprite.setFlipX(true);
+        else if (dx > 0) sprite.setFlipX(false);
+      }
+
       this.callbacks?.onLocalMove?.(nextX, nextY, "walk");
       this.checkProximityTriggers(nextX, nextY);
     }
@@ -180,520 +646,7 @@ export class IsometricScene extends Phaser.Scene {
     }
   }
 
-  // --- DRAWING ENVIRONMENT & HOUSE ---
-
-  private drawOutdoorYard() {
-    const g = this.add.graphics();
-
-    // Draw yard lawn grid outside house boundaries (-3 to 13)
-    for (let x = -3; x <= 13; x++) {
-      for (let y = -2; y <= 13; y++) {
-        // Skip inside room
-        if (x >= 0 && x <= 9 && y >= 0 && y <= 9) continue;
-
-        const iso = this.toIso(x, y);
-        const isLawn = (x + y) % 2 === 0;
-        g.fillStyle(isLawn ? 0x22543d : 0x1c4532, 0.85);
-
-        this.fillIsoDiamond(g, iso.x, iso.y, this.tileW, this.tileH);
-      }
-    }
-
-    // Stone pathway from door (5, 10) downwards
-    for (let py = 10; py <= 13; py++) {
-      const iso = this.toIso(5, py);
-      g.fillStyle(0x718096, 0.9);
-      this.fillIsoDiamond(g, iso.x, iso.y, this.tileW * 0.9, this.tileH * 0.9);
-    }
-
-    // Yard Flower Bushes
-    this.drawBush(-1, 2, 0x48bb78, 0xed64a6);
-    this.drawBush(11, 3, 0x38a169, 0xf6e05e);
-    this.drawBush(11, 7, 0x48bb78, 0xf687b3);
-  }
-
-  private drawDrivewayAndCar() {
-    const g = this.add.graphics();
-
-    // Driveway gravel / asphalt at (-3, 6) to (-1, 10)
-    for (let x = -3; x <= -1; x++) {
-      for (let y = 6; y <= 10; y++) {
-        const iso = this.toIso(x, y);
-        g.fillStyle(0x2d3748, 1);
-        this.fillIsoDiamond(g, iso.x, iso.y, this.tileW, this.tileH);
-      }
-    }
-
-    // Hatchback Red Car parked at (-2, 8)
-    const carIso = this.toIso(-2, 8);
-    const car = this.add.container(carIso.x, carIso.y - 10);
-    car.setDepth(15);
-
-    const cg = this.add.graphics();
-    // Shadow
-    cg.fillStyle(0x000000, 0.4);
-    cg.fillEllipse(0, 16, 80, 36);
-
-    // Car lower body (Red)
-    cg.fillStyle(0xe53e3e, 1);
-    cg.fillRoundedRect(-36, -14, 72, 28, 8);
-
-    // Car upper cabin & windows
-    cg.fillStyle(0x9b2c2c, 1);
-    cg.fillRoundedRect(-22, -30, 48, 20, 6);
-    cg.fillStyle(0x90cdf4, 0.8); // glass
-    cg.fillRoundedRect(-18, -26, 40, 14, 4);
-
-    // Headlights & Wheels
-    cg.fillStyle(0xfefcbf, 1);
-    cg.fillCircle(30, 0, 4);
-    cg.fillStyle(0x1a202c, 1);
-    cg.fillCircle(-24, 12, 6);
-    cg.fillCircle(20, 12, 6);
-
-    const carLabel = this.add.text(0, -42, "Hatchback Đỏ", {
-      fontSize: "10px",
-      color: "#feb2b2",
-      backgroundColor: "#1a202caa",
-      padding: { x: 4, y: 2 },
-    });
-    carLabel.setOrigin(0.5);
-
-    car.add([cg, carLabel]);
-  }
-
-  private drawHouseFoundation() {
-    const g = this.add.graphics();
-    // Foundation edge shadow
-    const leftCorner = this.toIso(0, 10);
-    const bottomCorner = this.toIso(10, 10);
-    const rightCorner = this.toIso(10, 0);
-
-    g.fillStyle(0x1a162b, 0.9);
-    g.beginPath();
-    g.moveTo(leftCorner.x, leftCorner.y + this.tileH / 2);
-    g.lineTo(bottomCorner.x, bottomCorner.y + this.tileH / 2);
-    g.lineTo(bottomCorner.x, bottomCorner.y + this.tileH / 2 + 16);
-    g.lineTo(leftCorner.x, leftCorner.y + this.tileH / 2 + 16);
-    g.closePath();
-    g.fillPath();
-
-    g.fillStyle(0x27213d, 0.9);
-    g.beginPath();
-    g.moveTo(bottomCorner.x, bottomCorner.y + this.tileH / 2);
-    g.lineTo(rightCorner.x, rightCorner.y + this.tileH / 2);
-    g.lineTo(rightCorner.x, rightCorner.y + this.tileH / 2 + 16);
-    g.lineTo(bottomCorner.x, bottomCorner.y + this.tileH / 2 + 16);
-    g.closePath();
-    g.fillPath();
-  }
-
-  private drawRoomFloor(cols: number, rows: number) {
-    const g = this.add.graphics();
-
-    for (let x = 0; x < cols; x++) {
-      for (let y = 0; y < rows; y++) {
-        const iso = this.toIso(x, y);
-
-        // Warm oak hardwood planks pattern
-        const isLight = (x + y) % 2 === 0;
-        const color = isLight ? 0xb7791f : 0x975a16;
-        g.fillStyle(color, 1);
-        this.fillIsoDiamond(g, iso.x, iso.y, this.tileW, this.tileH);
-
-        // Plank seams line
-        g.lineStyle(1, 0x744210, 0.35);
-        this.strokeIsoDiamond(g, iso.x, iso.y, this.tileW, this.tileH);
-      }
-    }
-  }
-
-  private drawHouseWalls() {
-    const g = this.add.graphics();
-    const wallHeight = 110;
-
-    // 1. Back-Left Wall (Along X=0, from Y=0 to Y=10)
-    for (let y = 0; y < 10; y++) {
-      const topStart = this.toIso(0, y);
-      const topEnd = this.toIso(0, y + 1);
-
-      g.fillStyle(0x4a3728, 1); // Dark walnut wooden planks
-      g.beginPath();
-      g.moveTo(topStart.x, topStart.y);
-      g.lineTo(topEnd.x, topEnd.y);
-      g.lineTo(topEnd.x, topEnd.y - wallHeight);
-      g.lineTo(topStart.x, topStart.y - wallHeight);
-      g.closePath();
-      g.fillPath();
-
-      // Planks bevel & trim
-      g.lineStyle(1, 0x2d2118, 0.5);
-      g.strokePath();
-    }
-
-    // 2. Back-Right Wall (Along Y=0, from X=0 to X=10)
-    for (let x = 0; x < 10; x++) {
-      const topStart = this.toIso(x, 0);
-      const topEnd = this.toIso(x + 1, 0);
-
-      g.fillStyle(0x5c4433, 1); // Slightly lighter with ambient light
-      g.beginPath();
-      g.moveTo(topStart.x, topStart.y);
-      g.lineTo(topEnd.x, topEnd.y);
-      g.lineTo(topEnd.x, topEnd.y - wallHeight);
-      g.lineTo(topStart.x, topStart.y - wallHeight);
-      g.closePath();
-      g.fillPath();
-
-      g.lineStyle(1, 0x3d2d22, 0.5);
-      g.strokePath();
-    }
-
-    // 3. Cozy Sunlit Window on Back-Right Wall (around X=4, Y=0)
-    const winIso = this.toIso(4, 0);
-    g.fillStyle(0xfeebc8, 0.9); // Warm glass
-    g.fillRect(winIso.x + 8, winIso.y - wallHeight + 25, 48, 42);
-    g.lineStyle(3, 0xffffff, 1); // Window frame
-    g.strokeRect(winIso.x + 8, winIso.y - wallHeight + 25, 48, 42);
-    // Window cross
-    g.lineStyle(2, 0xffffff, 1);
-    g.lineBetween(winIso.x + 32, winIso.y - wallHeight + 25, winIso.x + 32, winIso.y - wallHeight + 67);
-    g.lineBetween(winIso.x + 8, winIso.y - wallHeight + 46, winIso.x + 56, winIso.y - wallHeight + 46);
-
-    // Warm sunlight projection polygon onto floor
-    g.fillStyle(0xfefcbf, 0.12);
-    g.beginPath();
-    g.moveTo(winIso.x + 8, winIso.y);
-    g.lineTo(winIso.x + 56, winIso.y);
-    g.lineTo(winIso.x + 110, winIso.y + 110);
-    g.lineTo(winIso.x + 20, winIso.y + 110);
-    g.closePath();
-    g.fillPath();
-  }
-
-  private drawFurniture() {
-    // 1. Cozy Double Bed at Corner (X=1, Y=1)
-    this.createBed(1, 1);
-
-    // 2. Study & Productivity Desk at (X=2, Y=6)
-    this.createStudyDesk(2, 6);
-
-    // 3. Grand Bookshelf at (X=0, Y=3)
-    this.createBookshelf(0, 3);
-
-    // 4. Living Corner: Coral Sofa, Coffee Table & Rug at (X=6, Y=3)
-    this.createLivingSofa(6, 3);
-
-    // 5. Gym Workout Mat & Dumbbells at (X=7, Y=7)
-    this.createGymCorner(7, 7);
-
-    // 6. Pet Dragon Nest Corner at (X=4, Y=8)
-    this.createPetNest(4, 8);
-  }
-
-  private createBed(gx: number, gy: number) {
-    const iso = this.toIso(gx, gy);
-    const container = this.add.container(iso.x + 20, iso.y + 10);
-    container.setDepth(gx + gy + 2);
-
-    const g = this.add.graphics();
-    // Shadow
-    g.fillStyle(0x000000, 0.3);
-    g.fillEllipse(0, 15, 75, 40);
-
-    // Wood base
-    g.fillStyle(0x4a3728, 1);
-    g.fillRoundedRect(-34, -20, 68, 40, 4);
-
-    // White soft mattress
-    g.fillStyle(0xf7fafc, 1);
-    g.fillRoundedRect(-32, -18, 64, 36, 4);
-
-    // Cozy pink duvet
-    g.fillStyle(0xf687b3, 0.95);
-    g.fillRoundedRect(-32, -6, 64, 24, 4);
-
-    // 2 Pillows
-    g.fillStyle(0xffffff, 1);
-    g.fillRoundedRect(-28, -16, 24, 12, 3);
-    g.fillRoundedRect(4, -16, 24, 12, 3);
-
-    container.add(g);
-  }
-
-  private createStudyDesk(gx: number, gy: number) {
-    const iso = this.toIso(gx, gy);
-    const container = this.add.container(iso.x, iso.y);
-    container.setDepth(gx + gy + 3);
-
-    const g = this.add.graphics();
-    // Desk surface (Oak)
-    g.fillStyle(0x744210, 1);
-    g.fillRoundedRect(-30, -18, 60, 28, 4);
-    // Desk surface highlight
-    g.fillStyle(0x975a16, 1);
-    g.fillRoundedRect(-28, -16, 56, 24, 3);
-
-    // Laptop open
-    g.fillStyle(0x2d3748, 1);
-    g.fillRect(-14, -12, 16, 12);
-    g.fillStyle(0x63b3ed, 1); // glowing screen
-    g.fillRect(-13, -11, 14, 10);
-
-    // Glowing Desk Lamp
-    g.fillStyle(0xd69e2e, 1);
-    g.fillCircle(18, -10, 4);
-    g.fillStyle(0xfefcbf, 0.3);
-    g.fillCircle(18, -10, 14);
-
-    // Sticky note pinned on desk
-    g.fillStyle(0xfef08a, 1);
-    g.fillRect(8, -4, 6, 6);
-
-    const label = this.add.text(0, -30, "Bàn Học & Note", {
-      fontSize: "9px",
-      color: "#fef08a",
-      backgroundColor: "#1a202caa",
-      padding: { x: 3, y: 1 },
-    });
-    label.setOrigin(0.5);
-
-    container.add([g, label]);
-  }
-
-  private createBookshelf(gx: number, gy: number) {
-    const iso = this.toIso(gx, gy);
-    const container = this.add.container(iso.x, iso.y - 20);
-    container.setDepth(gx + gy + 4);
-
-    const g = this.add.graphics();
-    // Cabinet
-    g.fillStyle(0x3e2723, 1);
-    g.fillRect(-22, -36, 44, 48);
-
-    // Shelves with books
-    const bookColors = [0xe53e3e, 0x3182ce, 0x38a169, 0xd69e2e, 0x805ad5];
-    for (let row = 0; row < 3; row++) {
-      const sy = -30 + row * 14;
-      g.fillStyle(0x5d4037, 1);
-      g.fillRect(-20, sy + 10, 40, 2);
-
-      for (let b = 0; b < 5; b++) {
-        g.fillStyle(bookColors[(row + b) % bookColors.length], 1);
-        g.fillRect(-18 + b * 7, sy, 5, 10);
-      }
-    }
-
-    const label = this.add.text(0, -48, "Tủ Sách Tri Thức", {
-      fontSize: "9px",
-      color: "#bee3f8",
-      backgroundColor: "#1a202caa",
-      padding: { x: 3, y: 1 },
-    });
-    label.setOrigin(0.5);
-
-    container.add([g, label]);
-  }
-
-  private createLivingSofa(gx: number, gy: number) {
-    const iso = this.toIso(gx, gy);
-    const container = this.add.container(iso.x, iso.y);
-    container.setDepth(gx + gy + 3);
-
-    const g = this.add.graphics();
-    // Cozy patterned rug underneath
-    g.fillStyle(0x9b2c2c, 0.7);
-    g.fillEllipse(0, 16, 70, 36);
-
-    // Sofa backrest (Coral)
-    g.fillStyle(0xdd6b20, 1);
-    g.fillRoundedRect(-30, -20, 60, 20, 6);
-    // Sofa seats
-    g.fillStyle(0xed8936, 1);
-    g.fillRoundedRect(-30, -6, 60, 20, 5);
-
-    // Coffee table
-    g.fillStyle(0x744210, 1);
-    g.fillRoundedRect(-14, 12, 28, 14, 3);
-    // Coffee cup
-    g.fillStyle(0xffffff, 1);
-    g.fillCircle(0, 18, 3);
-
-    container.add(g);
-  }
-
-  private createGymCorner(gx: number, gy: number) {
-    const iso = this.toIso(gx, gy);
-    const container = this.add.container(iso.x, iso.y);
-    container.setDepth(gx + gy + 2);
-
-    const g = this.add.graphics();
-    // Blue Yoga Mat
-    g.fillStyle(0x3182ce, 0.85);
-    g.fillRoundedRect(-24, -8, 48, 24, 4);
-
-    // Dumbbells
-    g.fillStyle(0x1a202c, 1);
-    g.fillRect(-14, 0, 10, 3);
-    g.fillCircle(-14, 1, 3);
-    g.fillCircle(-4, 1, 3);
-
-    g.fillRect(6, 0, 10, 3);
-    g.fillCircle(6, 1, 3);
-    g.fillCircle(16, 1, 3);
-
-    const label = this.add.text(0, -18, "Góc Thể Chất", {
-      fontSize: "9px",
-      color: "#90cdf4",
-      backgroundColor: "#1a202caa",
-      padding: { x: 3, y: 1 },
-    });
-    label.setOrigin(0.5);
-
-    container.add([g, label]);
-  }
-
-  private createPetNest(gx: number, gy: number) {
-    const iso = this.toIso(gx, gy);
-    const container = this.add.container(iso.x, iso.y);
-    container.setDepth(gx + gy + 3);
-
-    const g = this.add.graphics();
-    // Warm round plush cushion
-    g.fillStyle(0x805ad5, 0.9);
-    g.fillEllipse(0, 8, 44, 24);
-    g.fillStyle(0xb794f4, 0.85);
-    g.fillEllipse(0, 7, 36, 18);
-
-    // Dragon Egg with warm glow
-    g.fillStyle(0xf6ad55, 1);
-    g.fillEllipse(0, 2, 14, 18);
-    // Egg spots
-    g.fillStyle(0xdd6b20, 1);
-    g.fillCircle(-2, 0, 2);
-    g.fillCircle(3, 4, 1.5);
-
-    // Food bowl
-    g.fillStyle(0x4a5568, 1);
-    g.fillEllipse(20, 10, 12, 8);
-    g.fillStyle(0xe53e3e, 1);
-    g.fillCircle(20, 9, 2.5);
-
-    const label = this.add.text(0, -16, "Tổ Ấm Bé Rồng", {
-      fontSize: "9px",
-      color: "#d6bcfa",
-      backgroundColor: "#1a202caa",
-      padding: { x: 3, y: 1 },
-    });
-    label.setOrigin(0.5);
-
-    container.add([g, label]);
-  }
-
-  private drawBush(gx: number, gy: number, leafColor: number, flowerColor: number) {
-    const iso = this.toIso(gx, gy);
-    const g = this.add.graphics();
-    g.fillStyle(leafColor, 1);
-    g.fillCircle(iso.x - 6, iso.y - 4, 10);
-    g.fillCircle(iso.x + 6, iso.y - 4, 10);
-    g.fillCircle(iso.x, iso.y - 10, 12);
-
-    g.fillStyle(flowerColor, 1);
-    g.fillCircle(iso.x - 4, iso.y - 6, 2.5);
-    g.fillCircle(iso.x + 5, iso.y - 8, 2.5);
-  }
-
-  // --- UPGRADED CHIBI CHARACTER RENDERING ---
-
-  private createChibiCharacter(
-    id: string,
-    displayName: string,
-    outfitColor: number,
-    pantsColor: number,
-    hairColor: number
-  ): Phaser.GameObjects.Container {
-    const container = this.add.container(0, 0);
-
-    const g = this.add.graphics();
-
-    // 1. Shadow
-    g.fillStyle(0x000000, 0.35);
-    g.fillEllipse(0, 6, 28, 12);
-
-    // 2. Legs / Shoes
-    g.fillStyle(pantsColor, 1);
-    g.fillRoundedRect(-7, -4, 6, 9, 2);
-    g.fillRoundedRect(1, -4, 6, 9, 2);
-    g.fillStyle(0xffffff, 1); // Sneakers
-    g.fillRoundedRect(-8, 3, 7, 4, 2);
-    g.fillRoundedRect(1, 3, 7, 4, 2);
-
-    // 3. Body / Outfit
-    g.fillStyle(outfitColor, 1);
-    g.fillRoundedRect(-10, -18, 20, 16, 4);
-
-    // Collar / Scarf detail
-    g.fillStyle(0xffffff, 0.9);
-    g.fillRect(-4, -18, 8, 4);
-
-    // 4. Head & Face (Peach Skin tone)
-    g.fillStyle(0xffdfba, 1);
-    g.fillCircle(0, -27, 13);
-
-    // Cheeks blush
-    g.fillStyle(0xfb7185, 0.6);
-    g.fillCircle(-6, -24, 3);
-    g.fillCircle(6, -24, 3);
-
-    // Sparkling Eyes
-    g.fillStyle(0x1a202c, 1);
-    g.fillCircle(-4, -28, 3);
-    g.fillCircle(4, -28, 3);
-    g.fillStyle(0xffffff, 1); // Eye twinkle
-    g.fillCircle(-3.5, -29, 1.2);
-    g.fillCircle(4.5, -29, 1.2);
-
-    // 5. Hairstyle (Layered Chibi Hair)
-    g.fillStyle(hairColor, 1);
-    if (id === "alex") {
-      // Alex: Short textured modern hair
-      g.fillCircle(0, -33, 13);
-      g.fillRoundedRect(-12, -36, 24, 9, 3);
-      g.fillRect(-12, -32, 5, 8); // Sideburn left
-      g.fillRect(7, -32, 5, 8);  // Sideburn right
-    } else {
-      // Sam: Long twin wavy locks with cute fringe
-      g.fillCircle(0, -34, 13);
-      g.fillRoundedRect(-12, -36, 24, 8, 3);
-      g.fillRoundedRect(-14, -30, 6, 22, 3); // Left lock
-      g.fillRoundedRect(8, -30, 6, 22, 3);  // Right lock
-      // Pink Ribbon
-      g.fillStyle(0xf472b6, 1);
-      g.fillCircle(-8, -36, 3.5);
-    }
-
-    // 6. Nameplate Badge (Level & Name)
-    const badge = this.add.container(0, -48);
-    const bg = this.add.graphics();
-    bg.fillStyle(0x0f172a, 0.85);
-    bg.lineStyle(1, outfitColor, 0.8);
-    bg.fillRoundedRect(-42, -9, 84, 18, 9);
-    bg.strokeRoundedRect(-42, -9, 84, 18, 9);
-
-    const txt = this.add.text(0, 0, displayName, {
-      fontSize: "10px",
-      color: "#ffffff",
-      fontStyle: "bold",
-    });
-    txt.setOrigin(0.5);
-    badge.add([bg, txt]);
-
-    container.add([g, badge]);
-    return container;
-  }
-
   // --- PROXIMITY TOOLTIP & INTERACTION ---
-
   private createProximityTooltip(): Phaser.GameObjects.Container {
     const container = this.add.container(0, 0);
     container.setDepth(999);
@@ -701,8 +654,8 @@ export class IsometricScene extends Phaser.Scene {
     const bg = this.add.graphics();
     bg.fillStyle(0x1e1b2e, 0.95);
     bg.lineStyle(1.5, 0xec4899, 1);
-    bg.fillRoundedRect(-90, -14, 180, 28, 8);
-    bg.strokeRoundedRect(-90, -14, 180, 28, 8);
+    bg.fillRoundedRect(-100, -15, 200, 30, 8);
+    bg.strokeRoundedRect(-100, -15, 200, 30, 8);
 
     const txt = this.add.text(0, 0, "Nhấn [E] để tương tác", {
       fontSize: "11px",
@@ -718,15 +671,12 @@ export class IsometricScene extends Phaser.Scene {
   private checkProximityTriggers(gx: number, gy: number) {
     if (!this.proximityTooltip) return;
 
-    // Check Study Desk (2, 6)
     const distDesk = Phaser.Math.Distance.Between(gx, gy, 2, 6);
-    // Check Pet Nest (4, 8)
     const distPet = Phaser.Math.Distance.Between(gx, gy, 4, 8);
-    // Check Gym (7, 7)
     const distGym = Phaser.Math.Distance.Between(gx, gy, 7, 7);
 
     if (distDesk < 1.6) {
-      this.showProximity("DESK", "📝 Bàn Học: Nhấn [E] xem Giấy Nhắn & Sổ Tri Thức", 2, 6);
+      this.showProximity("DESK", "📝 Bàn Học: Nhấn [E] xem Sổ Tri Thức & Note", 2, 6);
     } else if (distPet < 1.6) {
       this.showProximity("PET", "🐉 Bé Rồng: Nhấn [E] để Cho Ăn", 4, 8);
     } else if (distGym < 1.6) {
@@ -740,7 +690,7 @@ export class IsometricScene extends Phaser.Scene {
   private showProximity(type: string, message: string, atGx: number, atGy: number) {
     this.currentProximity = type;
     const iso = this.toIso(atGx, atGy);
-    this.proximityTooltip?.setPosition(iso.x, iso.y - 50);
+    this.proximityTooltip?.setPosition(iso.x, iso.y - 55);
 
     const txt = this.proximityTooltip?.list[1] as Phaser.GameObjects.Text;
     if (txt) txt.setText(message);
@@ -759,7 +709,6 @@ export class IsometricScene extends Phaser.Scene {
   }
 
   // --- EXTERNAL WEBSOCKET EVENTS ---
-
   public updatePartnerPosition(data: PositionSync) {
     this.p2TargetGrid = { x: data.x, y: data.y };
   }
@@ -770,7 +719,7 @@ export class IsometricScene extends Phaser.Scene {
     if (!target) return;
 
     const text = chat.emoji ? `${chat.emoji} ${chat.message}` : chat.message;
-    const bubble = this.add.container(0, -68);
+    const bubble = this.add.container(0, -90);
 
     const txt = this.add.text(0, 0, text, {
       fontSize: "12px",
@@ -790,7 +739,7 @@ export class IsometricScene extends Phaser.Scene {
       txt.height + pad * 2,
       8
     );
-    // Bubble pointer down
+    // Bubble pointer
     bg.beginPath();
     bg.moveTo(-5, txt.height / 2 + pad);
     bg.lineTo(5, txt.height / 2 + pad);
@@ -801,11 +750,11 @@ export class IsometricScene extends Phaser.Scene {
     bubble.add([bg, txt]);
     target.add(bubble);
 
-    // Auto dismiss after 4.5 seconds with soft fade
+    // Auto dismiss
     this.tweens.add({
       targets: bubble,
       alpha: 0,
-      y: -78,
+      y: -100,
       duration: 600,
       delay: 4000,
       onComplete: () => {
@@ -814,7 +763,7 @@ export class IsometricScene extends Phaser.Scene {
     });
   }
 
-  // Helper geometry
+  // Geometry conversions
   private toIso(gx: number, gy: number) {
     const isoX = this.originX + (gx - gy) * (this.tileW / 2);
     const isoY = this.originY + (gx + gy) * (this.tileH / 2);
@@ -829,7 +778,13 @@ export class IsometricScene extends Phaser.Scene {
     return { x, y };
   }
 
-  private fillIsoDiamond(g: Phaser.GameObjects.Graphics, cx: number, cy: number, w: number, h: number) {
+  private fillIsoDiamond(
+    g: Phaser.GameObjects.Graphics,
+    cx: number,
+    cy: number,
+    w: number,
+    h: number
+  ) {
     g.beginPath();
     g.moveTo(cx, cy);
     g.lineTo(cx + w / 2, cy + h / 2);
@@ -839,7 +794,13 @@ export class IsometricScene extends Phaser.Scene {
     g.fillPath();
   }
 
-  private strokeIsoDiamond(g: Phaser.GameObjects.Graphics, cx: number, cy: number, w: number, h: number) {
+  private strokeIsoDiamond(
+    g: Phaser.GameObjects.Graphics,
+    cx: number,
+    cy: number,
+    w: number,
+    h: number
+  ) {
     g.beginPath();
     g.moveTo(cx, cy);
     g.lineTo(cx + w / 2, cy + h / 2);

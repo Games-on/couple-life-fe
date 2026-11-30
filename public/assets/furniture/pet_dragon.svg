@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 150" width="160" height="150">
+  <!-- Round Velvet Cushion Nest -->
+  <ellipse cx="80" cy="105" rx="55" ry="25" fill="#553c9a" opacity="0.95"/>
+  <ellipse cx="80" cy="102" rx="46" ry="19" fill="#805ad5"/>
+  <ellipse cx="80" cy="99" rx="38" ry="14" fill="#9f7aea"/>
+
+  <!-- Golden Dragon Egg with Fire Veins -->
+  <ellipse cx="108" cy="90" rx="14" ry="18" fill="#dd6b20"/>
+  <ellipse cx="107" cy="89" rx="12" ry="16" fill="#f6ad55"/>
+  <path d="M 104,80 L 108,88 L 105,94 L 110,100" stroke="#c53030" stroke-width="1.8" fill="none"/>
+
+  <!-- Baby Fire Dragon Body -->
+  <ellipse cx="68" cy="85" rx="20" ry="16" fill="#dd6b20"/>
+  <ellipse cx="68" cy="87" rx="16" ry="12" fill="#ed8936"/>
+  <!-- Dragon Belly (Pale Yellow) -->
+  <ellipse cx="66" cy="90" rx="10" ry="8" fill="#fefcbf"/>
+
+  <!-- Dragon Head -->
+  <circle cx="58" cy="70" r="15" fill="#ed8936"/>
+  <!-- Cute Horns -->
+  <polygon points="50,60 44,48 54,56" fill="#ecc94b"/>
+  <polygon points="62,58 66,46 68,56" fill="#ecc94b"/>
+
+  <!-- Big Sparkling Anime Eyes -->
+  <ellipse cx="52" cy="68" rx="4" ry="5.5" fill="#1a202c"/>
+  <circle cx="51" cy="66" r="1.8" fill="#ffffff"/>
+  <ellipse cx="62" cy="70" rx="3" ry="4.5" fill="#1a202c"/>
+  <circle cx="61" cy="69" r="1.4" fill="#ffffff"/>
+
+  <!-- Cute Blush Cheeks -->
+  <circle cx="48" cy="74" r="3" fill="#f56565" opacity="0.65"/>
+  <circle cx="66" cy="75" r="3" fill="#f56565" opacity="0.65"/>
+
+  <!-- Tiny Dragon Wings (Teal/Green) -->
+  <path d="M 74,75 Q 92,62 86,85 Z" fill="#38a169"/>
+
+  <!-- Tail curled with flame -->
+  <path d="M 85,92 Q 95,95 90,82" stroke="#dd6b20" stroke-width="4" fill="none"/>
+  <!-- Little flame tip -->
+  <polygon points="90,80 94,72 87,74" fill="#f6ad55" filter="drop-shadow(0 0 4px #ecc94b)"/>
+</svg>

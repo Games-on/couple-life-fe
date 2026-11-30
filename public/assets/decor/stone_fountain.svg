@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160">
+  <defs>
+    <radialGradient id="fountainWater" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#e6fffa"/>
+      <stop offset="60%" stop-color="#38b2ac"/>
+      <stop offset="100%" stop-color="#234e52"/>
+    </radialGradient>
+  </defs>
+  <!-- Ground Cobblestone Base -->
+  <ellipse cx="80" cy="120" rx="65" ry="32" fill="#718096" stroke="#4a5568" stroke-width="3"/>
+  <ellipse cx="80" cy="120" rx="55" ry="26" fill="url(#fountainWater)"/>
+  <ellipse cx="80" cy="120" rx="40" ry="18" fill="none" stroke="#e6fffa" stroke-width="2" opacity="0.8"/>
+
+  <!-- Tier 1 Pedestal -->
+  <cylinder>
+  <path d="M 68,115 L 68,90 L 92,90 L 92,115 Z" fill="#a0aec0"/>
+  <!-- Upper Water Basin -->
+  <ellipse cx="80" cy="85" rx="36" ry="16" fill="#cbd5e0" stroke="#718096" stroke-width="2"/>
+  <ellipse cx="80" cy="85" rx="30" ry="12" fill="url(#fountainWater)"/>
+
+  <!-- Tier 2 Center Spout -->
+  <path d="M 74,80 L 74,60 L 86,60 L 86,80 Z" fill="#e2e8f0"/>
+  <ellipse cx="80" cy="58" rx="14" ry="7" fill="#edf2f7"/>
+
+  <!-- Water Jet Spray -->
+  <path d="M 80,55 Q 70,30 60,65" stroke="#e6fffa" stroke-width="2.5" fill="none" opacity="0.85"/>
+  <path d="M 80,55 Q 80,22 80,68" stroke="#ffffff" stroke-width="3" fill="none" opacity="0.95"/>
+  <path d="M 80,55 Q 90,30 100,65" stroke="#e6fffa" stroke-width="2.5" fill="none" opacity="0.85"/>
+  <!-- Water Drops -->
+  <circle cx="62" cy="62" r="2.5" fill="#e6fffa"/>
+  <circle cx="80" cy="20" r="3" fill="#ffffff" filter="drop-shadow(0 0 4px #b2f5ea)"/>
+  <circle cx="98" cy="62" r="2.5" fill="#e6fffa"/>
+</svg>
