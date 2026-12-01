@@ -9,7 +9,7 @@ import {
   WorldViewMode,
   TimeOfDay,
 } from "./IsometricScene";
-import { PositionSync, ChatMessage } from "@/types/interaction";
+import { PositionSync, ChatMessage, StickyNoteResponse } from "@/types/interaction";
 import { CoupleInventoryResponse } from "@/types/inventory";
 import { PetResponse } from "@/types/pet";
 
@@ -30,6 +30,7 @@ export interface PhaserCanvasProps extends SceneCallbacks {
   p1OutfitKey: string;
   p2OutfitKey: string;
   placedDecor: CoupleInventoryResponse[];
+  notes: StickyNoteResponse[];
   pet: PetResponse | null;
   placingDecor: CoupleInventoryResponse | null;
 }
@@ -38,9 +39,11 @@ export default function PhaserCanvas({
   canvasRef,
   onLocalMove,
   onInteractDesk,
+  onInteractNotes,
   onInteractPet,
-  onInteractGym,
-  onInteractGarage,
+  onInteractBed,
+  onInteractSofa,
+  onInteractCar,
   onEnterInterior,
   onPlaceDecorTile,
   onSelectPlacedDecor,
@@ -52,6 +55,7 @@ export default function PhaserCanvas({
   p1OutfitKey,
   p2OutfitKey,
   placedDecor,
+  notes,
   pet,
   placingDecor,
 }: PhaserCanvasProps) {
@@ -63,9 +67,11 @@ export default function PhaserCanvas({
   callbacksRef.current = {
     onLocalMove,
     onInteractDesk,
+    onInteractNotes,
     onInteractPet,
-    onInteractGym,
-    onInteractGarage,
+    onInteractBed,
+    onInteractSofa,
+    onInteractCar,
     onEnterInterior,
     onPlaceDecorTile,
     onSelectPlacedDecor,
@@ -86,21 +92,8 @@ export default function PhaserCanvas({
     },
   }));
 
-    // Synchronize state updates into Phaser without destroying the WebGL/Canvas instance
-    useEffect(() => {
-      sceneRef.current?.syncState({
-        viewMode,
-        timeOfDay,
-        houseAssetUrl,
-        houseLevel,
-        carAssetUrl,
-        p1OutfitKey,
-        p2OutfitKey,
-        placedDecor,
-        pet,
-        placingDecor,
-      });
-    }, [
+  useEffect(() => {
+    sceneRef.current?.syncState({
       viewMode,
       timeOfDay,
       houseAssetUrl,
@@ -109,77 +102,93 @@ export default function PhaserCanvas({
       p1OutfitKey,
       p2OutfitKey,
       placedDecor,
+      notes,
       pet,
       placingDecor,
-    ]);
+    });
+  }, [
+    viewMode,
+    timeOfDay,
+    houseAssetUrl,
+    houseLevel,
+    carAssetUrl,
+    p1OutfitKey,
+    p2OutfitKey,
+    placedDecor,
+    notes,
+    pet,
+    placingDecor,
+  ]);
 
-    useEffect(() => {
-      if (!parentRef.current || gameRef.current) return;
+  useEffect(() => {
+    if (!parentRef.current || gameRef.current) return;
 
-      const scene = new IsometricScene();
-      sceneRef.current = scene;
+    const scene = new IsometricScene();
+    sceneRef.current = scene;
 
-      const config: Phaser.Types.Core.GameConfig = {
-        type: Phaser.AUTO,
-        parent: parentRef.current,
-        width: "100%",
-        height: "100%",
-        scale: {
-          mode: Phaser.Scale.RESIZE,
-          autoCenter: Phaser.Scale.CENTER_BOTH,
-        },
-        transparent: true,
-        physics: {
-          default: "arcade",
-          arcade: { gravity: { x: 0, y: 0 } },
-        },
-        scene: scene,
-      };
+    const config: Phaser.Types.Core.GameConfig = {
+      type: Phaser.AUTO,
+      parent: parentRef.current,
+      width: "100%",
+      height: "100%",
+      scale: {
+        mode: Phaser.Scale.RESIZE,
+        autoCenter: Phaser.Scale.CENTER_BOTH,
+      },
+      transparent: true,
+      physics: {
+        default: "arcade",
+        arcade: { gravity: { x: 0, y: 0 } },
+      },
+      scene: scene,
+    };
 
-      const proxyCallbacks: SceneCallbacks = {
-        onLocalMove: (x, y, anim) => callbacksRef.current.onLocalMove?.(x, y, anim),
-        onInteractDesk: () => callbacksRef.current.onInteractDesk?.(),
-        onInteractPet: () => callbacksRef.current.onInteractPet?.(),
-        onInteractGym: () => callbacksRef.current.onInteractGym?.(),
-        onInteractGarage: () => callbacksRef.current.onInteractGarage?.(),
-        onEnterInterior: () => callbacksRef.current.onEnterInterior?.(),
-        onPlaceDecorTile: (id, gx, gy) => callbacksRef.current.onPlaceDecorTile?.(id, gx, gy),
-        onSelectPlacedDecor: (inv) => callbacksRef.current.onSelectPlacedDecor?.(inv),
-      };
+    const proxyCallbacks: SceneCallbacks = {
+      onLocalMove: (x, y, anim) => callbacksRef.current.onLocalMove?.(x, y, anim),
+      onInteractDesk: () => callbacksRef.current.onInteractDesk?.(),
+      onInteractNotes: () => callbacksRef.current.onInteractNotes?.(),
+      onInteractPet: () => callbacksRef.current.onInteractPet?.(),
+      onInteractBed: () => callbacksRef.current.onInteractBed?.(),
+      onInteractSofa: () => callbacksRef.current.onInteractSofa?.(),
+      onInteractCar: () => callbacksRef.current.onInteractCar?.(),
+      onEnterInterior: () => callbacksRef.current.onEnterInterior?.(),
+      onPlaceDecorTile: (id, gx, gy) => callbacksRef.current.onPlaceDecorTile?.(id, gx, gy),
+      onSelectPlacedDecor: (inv) => callbacksRef.current.onSelectPlacedDecor?.(inv),
+    };
 
-      const initialConfig: SceneConfigData = {
-        callbacks: proxyCallbacks,
-        viewMode,
-        timeOfDay,
-        houseAssetUrl,
-        houseLevel,
-        carAssetUrl,
-        p1OutfitKey,
-        p2OutfitKey,
-        placedDecor,
-        pet,
-        placingDecor,
-      };
+    const initialConfig: SceneConfigData = {
+      callbacks: proxyCallbacks,
+      viewMode,
+      timeOfDay,
+      houseAssetUrl,
+      houseLevel,
+      carAssetUrl,
+      p1OutfitKey,
+      p2OutfitKey,
+      placedDecor,
+      notes,
+      pet,
+      placingDecor,
+    };
 
-      scene.init(initialConfig);
+    scene.init(initialConfig);
 
-      const game = new Phaser.Game(config);
-      gameRef.current = game;
+    const game = new Phaser.Game(config);
+    gameRef.current = game;
 
-      game.events.once("ready", () => {
-        scene.syncState(initialConfig);
-      });
+    game.events.once("ready", () => {
+      scene.syncState(initialConfig);
+    });
 
-      return () => {
-        if (gameRef.current) {
-          gameRef.current.destroy(true);
-          gameRef.current = null;
-          sceneRef.current = null;
-        }
-      };
-      // Run once on mount and destroy cleanly on unmount
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    return () => {
+      if (gameRef.current) {
+        gameRef.current.destroy(true);
+        gameRef.current = null;
+        sceneRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="relative w-full h-full overflow-hidden select-none">

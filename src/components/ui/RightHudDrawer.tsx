@@ -1,13 +1,12 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Target, StickyNote, BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
+import { X, Target, StickyNote, BookOpen, Send, Calendar } from "lucide-react";
 import { QuestPanel } from "./QuestPanel";
 import { StickyNoteBoard } from "./StickyNoteBoard";
-import { QuestResponse, CreateQuestRequest } from "@/types/quest";
+import { QuestResponse } from "@/types/quest";
 import { StickyNoteResponse, CreateStickyNoteRequest } from "@/types/interaction";
 import { DailyLearningResponse, CreateDailyLearningRequest } from "@/types/journal";
-import { Send, Calendar } from "lucide-react";
 
 interface RightHudDrawerProps {
   isOpen: boolean;
@@ -66,57 +65,9 @@ export function RightHudDrawer({
 
   return (
     <>
-      {/* Floating Toggle Pills on Right Edge when closed */}
-      {!isOpen && (
-        <div className="absolute right-4 top-20 z-30 flex flex-col gap-2.5">
-          <button
-            onClick={() => {
-              setActiveTab("quests");
-              onToggle();
-            }}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900/85 hover:bg-slate-800 backdrop-blur-md text-pink-400 border border-pink-500/30 text-xs font-semibold shadow-xl transition transform hover:-translate-x-1"
-          >
-            <Target className="w-4 h-4 text-pink-400" />
-            <span>Nhiệm Vụ</span>
-            {pendingQuestsCount > 0 && (
-              <span className="w-5 h-5 rounded-full bg-pink-500 text-white text-[10px] flex items-center justify-center font-bold">
-                {pendingQuestsCount}
-              </span>
-            )}
-          </button>
-
-          <button
-            onClick={() => {
-              setActiveTab("notes");
-              onToggle();
-            }}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900/85 hover:bg-slate-800 backdrop-blur-md text-amber-300 border border-amber-500/30 text-xs font-semibold shadow-xl transition transform hover:-translate-x-1"
-          >
-            <StickyNote className="w-4 h-4 text-amber-400" />
-            <span>Giấy Nhắn</span>
-            {notes.length > 0 && (
-              <span className="w-5 h-5 rounded-full bg-amber-500 text-slate-900 text-[10px] flex items-center justify-center font-bold">
-                {notes.length}
-              </span>
-            )}
-          </button>
-
-          <button
-            onClick={() => {
-              setActiveTab("learnings");
-              onToggle();
-            }}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900/85 hover:bg-slate-800 backdrop-blur-md text-blue-300 border border-blue-500/30 text-xs font-semibold shadow-xl transition transform hover:-translate-x-1"
-          >
-            <BookOpen className="w-4 h-4 text-blue-400" />
-            <span>Sổ Tri Thức</span>
-          </button>
-        </div>
-      )}
-
-      {/* Slide-in Drawer */}
+      {/* Slide-in Drawer (Triggered diegetically via world objects or Compass button) */}
       <div
-        className={`absolute right-0 top-16 bottom-0 z-40 w-full sm:w-[420px] bg-[#1a1728]/95 backdrop-blur-xl border-l border-white/10 shadow-2xl transition-transform duration-300 flex flex-col ${
+        className={`absolute right-0 top-14 bottom-0 z-40 w-full sm:w-[420px] bg-[#1a1728]/95 backdrop-blur-xl border-l border-white/10 shadow-2xl transition-transform duration-300 flex flex-col ${
           isOpen ? "translate-x-0" : "translate-x-full"
         }`}
       >

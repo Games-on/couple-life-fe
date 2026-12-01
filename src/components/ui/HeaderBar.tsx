@@ -5,11 +5,8 @@ import {
   Home,
   Coins,
   Wallet,
-  Wifi,
-  WifiOff,
   Store,
   Backpack,
-  Sparkles,
   ArrowLeftRight,
 } from "lucide-react";
 import { CoupleResponse } from "@/types/couple";
@@ -38,144 +35,114 @@ export function HeaderBar({
   onOpenDeposit,
   isWsConnected,
 }: HeaderBarProps) {
-  const houseTierNames: { [key: number]: string } = {
-    1: "Nhà Gỗ Cấp 1",
-    2: "Nhà Sân Vườn Cấp 2",
-    3: "Biệt Thự Cấp 3",
-    4: "Dinh Thự Cấp 4 👑",
-  };
-
-  const level = couple?.houseLevel || 1;
+  const houseLevel = couple?.houseLevel || 1;
 
   return (
-    <header className="w-full h-16 bg-[#100d1f]/90 backdrop-blur-xl border-b border-white/10 px-4 md:px-6 flex items-center justify-between gap-3 z-30 shrink-0 shadow-lg">
-      {/* Left: Brand & Couple Room Status */}
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-pink-500 via-rose-500 to-amber-400 flex items-center justify-center shadow-lg shadow-pink-500/25 text-white font-black text-sm tracking-tighter">
+    <header className="w-full h-14 bg-[#0d0b1a]/75 backdrop-blur-xl border-b border-white/10 px-4 flex items-center justify-between gap-2 z-30 shrink-0">
+      {/* Left: Compact Brand + Icon-Only Streak & House Level */}
+      <div className="flex items-center gap-2">
+        <div
+          className="w-8 h-8 rounded-xl bg-gradient-to-tr from-pink-500 via-rose-500 to-amber-400 flex items-center justify-center shadow-lg shadow-pink-500/25 text-white font-black text-xs tracking-tighter"
+          title={`Couple Life RPG — Phòng: ${couple?.roomName || "our-home"}`}
+        >
           CL
         </div>
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-bold text-slate-100 tracking-tight">
-              Couple Life RPG
-            </span>
-            <span className="text-[11px] px-2 py-0.5 rounded-full bg-white/10 text-pink-300 font-medium border border-white/10">
-              {couple?.roomName || "our-home"}
-            </span>
-          </div>
-          <div className="flex items-center gap-2.5 text-[11px] text-slate-400">
-            <span className="flex items-center gap-1 text-amber-400 font-semibold">
-              <Flame className="w-3.5 h-3.5 fill-amber-400" />
-              {couple?.streakDays || 0} ngày Streak
-            </span>
-            <span>•</span>
-            <span className="flex items-center gap-1 text-indigo-300 font-medium">
-              <Home className="w-3.5 h-3.5" />
-              {houseTierNames[level] || `Cấp ${level}`}
-            </span>
-          </div>
+
+        <div
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-xs font-bold text-amber-300"
+          title={`Chuỗi đồng hành: ${couple?.streakDays || 0} ngày liên tiếp`}
+        >
+          <Flame className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+          <span>{couple?.streakDays || 0}</span>
+        </div>
+
+        <div
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-xs font-bold text-indigo-300"
+          title={`Tổ Ấm Cấp ${houseLevel}`}
+        >
+          <Home className="w-3.5 h-3.5 text-indigo-400" />
+          <span>Lv.{houseLevel}</span>
         </div>
       </div>
 
-      {/* Right: RPG Profile + Balances + Action Suite */}
-      <div className="flex items-center gap-2 md:gap-2.5">
-        {/* Active RPG Profile Pill */}
+      {/* Right: Ultra-Compact Glassmorphism Icon + Number Pills */}
+      <div className="flex items-center gap-1.5 md:gap-2">
+        {/* Active RPG Level Pill */}
         <button
           onClick={onOpenStats}
-          className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/30 transition group"
-          title="Xem Hồ Sơ Chỉ Số & Cấp Độ RPG"
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-500/15 hover:bg-indigo-500/30 border border-indigo-400/30 transition text-xs font-bold text-indigo-200"
+          title={`Hồ sơ RPG: ${currentUser?.username || "Alex"} (Cấp ${currentUser?.level || 1})`}
         >
-          <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 text-white text-[11px] font-bold flex items-center justify-center shadow">
+          <span className="w-5 h-5 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 text-white text-[10px] flex items-center justify-center">
             {currentUser?.level || 1}
-          </div>
-          <div className="text-left">
-            <div className="text-[10px] text-indigo-200 font-semibold leading-none capitalize">
-              {currentUser?.username || "Alex"}
-            </div>
-            <div className="text-[9px] text-indigo-300/80 flex items-center gap-1 mt-0.5">
-              <Sparkles className="w-2.5 h-2.5" /> Chỉ số RPG
-            </div>
-          </div>
+          </span>
+          <span className="hidden sm:inline capitalize">{currentUser?.username || "Alex"}</span>
         </button>
 
-        {/* Couple Fund (Quỹ chung) */}
-        <div className="flex items-center gap-2 bg-[#1f1a33]/90 border border-amber-500/30 rounded-xl px-2.5 py-1.5 shadow-inner">
-          <div className="w-6 h-6 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center">
-            <Coins className="w-3.5 h-3.5" />
-          </div>
-          <div>
-            <div className="text-[9px] uppercase tracking-wider text-amber-200/70 font-semibold leading-none">
-              Quỹ Chung
-            </div>
-            <div className="text-xs font-bold text-amber-300 mt-0.5">
-              {couple?.coupleGold?.toLocaleString() || 0} G
-            </div>
-          </div>
+        {/* Couple Fund (Icon + Number + Quick Deposit) */}
+        <div
+          className="flex items-center gap-1.5 bg-amber-500/10 border border-amber-500/30 rounded-full pl-2.5 pr-1 py-1 text-xs font-bold text-amber-300"
+          title="Quỹ Chung của hai bạn (Bấm + để nạp từ Vàng Riêng)"
+        >
+          <Coins className="w-3.5 h-3.5 text-amber-400" />
+          <span>{couple?.coupleGold?.toLocaleString() || 0}</span>
           <button
             onClick={onOpenDeposit}
-            className="ml-0.5 text-[10px] px-2 py-0.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 border border-amber-500/40 font-semibold transition"
+            className="w-5 h-5 rounded-full bg-amber-500/25 hover:bg-amber-500/45 text-amber-200 flex items-center justify-center text-xs leading-none transition"
+            title="Nạp vàng vào Quỹ Chung"
           >
-            + Nạp
+            +
           </button>
         </div>
 
-        {/* Personal Gold (Vàng riêng) */}
-        <div className="hidden sm:flex items-center gap-2 bg-[#1f1a33]/90 border border-emerald-500/30 rounded-xl px-2.5 py-1.5 shadow-inner">
-          <div className="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
-            <Wallet className="w-3.5 h-3.5" />
-          </div>
-          <div>
-            <div className="text-[9px] uppercase tracking-wider text-emerald-200/70 font-semibold leading-none capitalize">
-              Riêng ({currentUser?.username || "..."})
-            </div>
-            <div className="text-xs font-bold text-emerald-300 mt-0.5">
-              {currentUser?.personalGold?.toLocaleString() || 0} G
-            </div>
-          </div>
+        {/* Personal Gold (Icon + Number) */}
+        <div
+          className="hidden sm:flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/30 rounded-full px-2.5 py-1 text-xs font-bold text-emerald-300"
+          title={`Vàng Riêng của ${currentUser?.username || "bạn"}`}
+        >
+          <Wallet className="w-3.5 h-3.5 text-emerald-400" />
+          <span>{currentUser?.personalGold?.toLocaleString() || 0}</span>
         </div>
 
-        {/* Inventory & Decor Studio Button */}
+        {/* Inventory Icon Button */}
         <button
           onClick={onOpenInventory}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-violet-600/90 hover:bg-violet-500 text-white font-semibold text-xs shadow-lg shadow-violet-500/20 transition transform active:scale-95"
-          title="Kho Đồ, Gara Xe, Tủ Quần Áo & Bài Trí Phòng"
+          className="w-8 h-8 rounded-full bg-violet-600/85 hover:bg-violet-500 text-white flex items-center justify-center shadow-md shadow-violet-500/20 transition transform active:scale-95"
+          title="Kho Đồ, Gara Xe & Studio Bài Trí"
         >
-          <Backpack className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Kho Đồ</span>
+          <Backpack className="w-4 h-4" />
         </button>
 
-        {/* Shop Button */}
+        {/* Shop Icon Button */}
         <button
           onClick={onOpenShop}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600 text-white font-semibold text-xs shadow-lg shadow-pink-500/25 transition transform active:scale-95"
+          className="w-8 h-8 rounded-full bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-600 hover:to-rose-600 text-white flex items-center justify-center shadow-md shadow-pink-500/25 transition transform active:scale-95"
+          title="Cửa Hàng Nâng Cấp"
         >
-          <Store className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Cửa Hàng</span>
+          <Store className="w-4 h-4" />
         </button>
 
-        {/* User Switcher */}
+        {/* Switch User */}
         {partnerUser && (
           <button
             onClick={() => onSwitchUser(partnerUser)}
-            className="flex items-center gap-1 text-xs px-2.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 border border-white/10 transition font-medium capitalize"
-            title="Đổi nhân vật điều khiển"
+            className="flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 border border-white/10 transition font-semibold capitalize"
+            title={`Chuyển sang điều khiển ${partnerUser.username}`}
           >
             <ArrowLeftRight className="w-3 h-3 text-pink-300" />
-            <span>{partnerUser.username}</span>
+            <span className="hidden md:inline">{partnerUser.username}</span>
           </button>
         )}
 
-        {/* WS Status */}
-        <div
-          className={`flex items-center gap-1 text-xs px-2 py-1.5 rounded-full border ${
+        {/* Minimal Realtime Status Dot */}
+        <span
+          className={`w-2.5 h-2.5 rounded-full border ${
             isWsConnected
-              ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
-              : "bg-rose-500/10 text-rose-400 border-rose-500/30"
+              ? "bg-emerald-400 border-emerald-200 shadow-[0_0_8px_#34d399]"
+              : "bg-rose-500 border-rose-300"
           }`}
-          title={isWsConnected ? "Đã kết nối WebSocket Realtime" : "Đang offline"}
-        >
-          {isWsConnected ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
-        </div>
+          title={isWsConnected ? "Kết nối Realtime ổn định" : "Mất kết nối Realtime"}
+        />
       </div>
     </header>
   );

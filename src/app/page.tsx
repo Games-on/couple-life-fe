@@ -12,6 +12,7 @@ import {
   RotateCcw,
   X,
   MapPin,
+  Compass,
 } from "lucide-react";
 import { HeaderBar } from "@/components/ui/HeaderBar";
 import { GameContainer } from "@/components/game/GameContainer";
@@ -439,27 +440,40 @@ export default function Home() {
     }
   };
 
-  // Interactive Scene Hotspot Handlers
+  // Diegetic World Interaction Handlers
   const handleInteractDesk = useCallback(() => {
-    setDrawerTab("notes");
+    setDrawerTab("learnings");
     setIsDrawerOpen(true);
-    showNotification("💻 Bàn Dev: Đang mở Giấy Nhắn & Sổ Tri Thức!");
+    showNotification("💻 Đang mở Sổ Nhật Ký Tri Thức!");
   }, [showNotification]);
 
-  const handleInteractGym = useCallback(() => {
-    setDrawerTab("quests");
+  const handleInteractNotes = useCallback(() => {
+    setDrawerTab("notes");
     setIsDrawerOpen(true);
-  }, []);
+    showNotification("💌 Đang mở Bảng Giấy Nhắn!");
+  }, [showNotification]);
 
-  const handleInteractGarage = useCallback(() => {
-    setIsInventoryOpen(true);
-    showNotification("🏎️ Mở Kho Đồ & Gara để đổi xe hoặc mua xe mới!");
+  const handleInteractBed = useCallback(() => {
+    setTimeOfDay("night");
+    showNotification("🌙 Chúc ngủ ngon! Đèn ngủ ấm áp đã bật và bầu trời chuyển sang ban đêm.");
+  }, [showNotification]);
+
+  const handleInteractSofa = useCallback(() => {
+    showNotification("☕ Đang thư giãn trên Sofa êm ái cùng nhau!");
+  }, [showNotification]);
+
+  const handleInteractCar = useCallback(() => {
+    showNotification("🚗💨 Khởi động xe đi dạo hẹn hò cuối tuần! (+Hạnh phúc)");
   }, [showNotification]);
 
   const handleEnterInterior = useCallback(() => {
     setViewMode("interior");
-    showNotification("🛋️ Đã bước vào bên trong Tổ Ấm! Có thể bài trí nội thất tại đây.");
-  }, [showNotification]);
+  }, []);
+
+  const pendingQuestsCount = useMemo(
+    () => quests.filter((q) => q.status === "PENDING").length,
+    [quests]
+  );
 
   return (
     <div className="w-screen h-screen overflow-hidden flex flex-col bg-[#0b1026] text-slate-100 font-sans select-none relative">
@@ -498,51 +512,52 @@ export default function Home() {
           p1OutfitKey={p1OutfitKey}
           p2OutfitKey={p2OutfitKey}
           placedDecor={placedDecor}
+          notes={notes}
           pet={pet}
           placingDecor={placingDecor}
           onLocalMove={handleLocalMove}
           onInteractDesk={handleInteractDesk}
+          onInteractNotes={handleInteractNotes}
           onInteractPet={handleFeedPet}
-          onInteractGym={handleInteractGym}
-          onInteractGarage={handleInteractGarage}
+          onInteractBed={handleInteractBed}
+          onInteractSofa={handleInteractSofa}
+          onInteractCar={handleInteractCar}
           onEnterInterior={handleEnterInterior}
           onPlaceDecorTile={handlePlaceDecorTile}
           onSelectPlacedDecor={handleSelectPlacedDecor}
         />
 
-        {/* Top-Left Floating World View & Atmosphere Switcher */}
-        <div className="absolute top-4 left-4 z-30 flex flex-wrap items-center gap-2">
-          {/* Exterior vs Interior Switcher */}
-          <div className="flex items-center p-1 rounded-2xl bg-[#100d1f]/85 backdrop-blur-xl border border-white/15 shadow-xl">
+        {/* Top-Left Minimalist Icon-Only World & Atmosphere Switcher */}
+        <div className="absolute top-3.5 left-3.5 z-30 flex items-center gap-2">
+          <div className="flex items-center p-1 rounded-full bg-[#0d0b1a]/80 backdrop-blur-xl border border-white/15 shadow-xl gap-0.5">
             <button
               onClick={() => {
                 setPlacingDecor(null);
                 setViewMode("exterior");
               }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
+              title="Sân Vườn & Ngôi Nhà"
+              className={`p-2 rounded-full transition ${
                 viewMode === "exterior"
                   ? "bg-gradient-to-r from-pink-500 to-rose-500 text-white shadow"
                   : "text-slate-300 hover:text-white"
               }`}
             >
-              <HomeIcon className="w-3.5 h-3.5" />
-              Sân Vườn & Nhà
+              <HomeIcon className="w-4 h-4" />
             </button>
             <button
               onClick={() => setViewMode("interior")}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
+              title="Bên Trong Phòng"
+              className={`p-2 rounded-full transition ${
                 viewMode === "interior"
                   ? "bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white shadow"
                   : "text-slate-300 hover:text-white"
               }`}
             >
-              <Sofa className="w-3.5 h-3.5" />
-              Bên Trong Phòng
+              <Sofa className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Time of Day Pills */}
-          <div className="flex items-center p-1 rounded-2xl bg-[#100d1f]/85 backdrop-blur-xl border border-white/15 shadow-xl gap-0.5">
+          <div className="flex items-center p-1 rounded-full bg-[#0d0b1a]/80 backdrop-blur-xl border border-white/15 shadow-xl gap-0.5">
             {[
               { id: "day" as const, icon: Sun, title: "Ban Ngày" },
               { id: "sunset" as const, icon: Sunset, title: "Hoàng Hôn" },
@@ -554,7 +569,7 @@ export default function Home() {
                   key={t.id}
                   onClick={() => setTimeOfDay(t.id)}
                   title={t.title}
-                  className={`p-2 rounded-xl transition ${
+                  className={`p-2 rounded-full transition ${
                     timeOfDay === t.id
                       ? "bg-amber-500/25 text-amber-300 border border-amber-400/40"
                       : "text-slate-400 hover:text-slate-200"
@@ -603,10 +618,26 @@ export default function Home() {
         />
 
         {/* Bottom Floating Dock */}
-        <div className="absolute bottom-5 left-5 right-5 z-20 flex flex-wrap items-center justify-between gap-4 pointer-events-none">
-          {/* Bottom-Left: Floating Mini Pet Widget */}
-          <div className="pointer-events-auto">
+        <div className="absolute bottom-4 left-4 right-4 z-20 flex items-center justify-between gap-3 pointer-events-none">
+          {/* Bottom-Left: Circular Pet Avatar + Compass Quest Icon */}
+          <div className="pointer-events-auto flex items-center gap-2.5">
             <PetCard pet={pet} onFeed={handleFeedPet} />
+
+            <button
+              onClick={() => {
+                setDrawerTab("quests");
+                setIsDrawerOpen((prev) => (drawerTab === "quests" ? !prev : true));
+              }}
+              title={`Hành Trình Nhiệm Vụ (${pendingQuestsCount} đang chờ)`}
+              className="relative w-12 h-12 rounded-full bg-[#131026]/85 hover:bg-[#1e1a3a] backdrop-blur-xl border border-pink-400/40 shadow-2xl flex items-center justify-center text-pink-300 transition-transform hover:scale-105 active:scale-95"
+            >
+              <Compass className="w-5 h-5" />
+              {pendingQuestsCount > 0 && (
+                <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-gradient-to-r from-pink-500 to-rose-500 text-white text-[10px] font-bold flex items-center justify-center shadow">
+                  {pendingQuestsCount}
+                </span>
+              )}
+            </button>
           </div>
 
           {/* Bottom-Center: Floating Speech Bubble Chat Input */}
@@ -614,35 +645,29 @@ export default function Home() {
             <ChatBubbleInput onSendMessage={handleLocalChat} />
           </div>
 
-          {/* Bottom-Right: Camera Zoom & Controls Hint */}
-          <div className="pointer-events-auto hidden md:flex items-center gap-2">
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#100d1f]/85 backdrop-blur-md border border-white/15 shadow-xl">
-              <button
-                onClick={() => phaserRef.current?.adjustZoom(0.15)}
-                className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition"
-                title="Phóng to"
-              >
-                <ZoomIn className="w-3.5 h-3.5" />
-              </button>
-              <button
-                onClick={() => phaserRef.current?.adjustZoom(-0.15)}
-                className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition"
-                title="Thu nhỏ"
-              >
-                <ZoomOut className="w-3.5 h-3.5" />
-              </button>
-              <button
-                onClick={() => phaserRef.current?.resetCamera()}
-                className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition"
-                title="Đặt lại góc nhìn"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-[#100d1f]/85 backdrop-blur-md border border-white/15 text-xs text-slate-300 shadow-xl">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>WASD / Mũi tên / Click sàn</span>
-            </div>
+          {/* Bottom-Right: Minimalist Icon-Only Camera Zoom */}
+          <div className="pointer-events-auto hidden sm:flex items-center gap-1 p-1 rounded-full bg-[#0d0b1a]/80 backdrop-blur-md border border-white/15 shadow-xl">
+            <button
+              onClick={() => phaserRef.current?.adjustZoom(0.15)}
+              className="p-2 rounded-full text-slate-300 hover:text-white hover:bg-white/10 transition"
+              title="Phóng to"
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => phaserRef.current?.adjustZoom(-0.15)}
+              className="p-2 rounded-full text-slate-300 hover:text-white hover:bg-white/10 transition"
+              title="Thu nhỏ"
+            >
+              <ZoomOut className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => phaserRef.current?.resetCamera()}
+              className="p-2 rounded-full text-slate-300 hover:text-white hover:bg-white/10 transition"
+              title="Đặt lại góc nhìn"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
       </div>
