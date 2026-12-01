@@ -8,6 +8,8 @@ import {
   Store,
   Backpack,
   ArrowLeftRight,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { CoupleResponse } from "@/types/couple";
 import { UserResponse } from "@/types/user";
@@ -22,6 +24,8 @@ interface HeaderBarProps {
   onOpenStats: () => void;
   onOpenDeposit: () => void;
   isWsConnected: boolean;
+  isMuted: boolean;
+  onToggleMute: () => void;
 }
 
 export function HeaderBar({
@@ -34,6 +38,8 @@ export function HeaderBar({
   onOpenStats,
   onOpenDeposit,
   isWsConnected,
+  isMuted,
+  onToggleMute,
 }: HeaderBarProps) {
   const houseLevel = couple?.houseLevel || 1;
 
@@ -133,6 +139,19 @@ export function HeaderBar({
             <span className="hidden md:inline">{partnerUser.username}</span>
           </button>
         )}
+
+        {/* Audio Toggle Button */}
+        <button
+          onClick={onToggleMute}
+          className={`w-8 h-8 rounded-full flex items-center justify-center border transition ${
+            isMuted
+              ? "bg-white/5 text-slate-400 border-white/10 hover:text-white"
+              : "bg-amber-500/15 text-amber-300 border-amber-400/35 hover:bg-amber-500/25"
+          }`}
+          title={isMuted ? "Bật âm thanh Lo-fi & SFX" : "Tắt âm thanh"}
+        >
+          {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+        </button>
 
         {/* Minimal Realtime Status Dot */}
         <span

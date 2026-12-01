@@ -32,6 +32,7 @@ import { DepositModal } from "@/components/ui/DepositModal";
 import { CreateQuestModal } from "@/components/ui/CreateQuestModal";
 
 import { useRoomSocket } from "@/hooks/useRoomSocket";
+import { soundEngine } from "@/utils/soundEngine";
 import { coupleService } from "@/services/coupleService";
 import { userService } from "@/services/userService";
 import { questService } from "@/services/questService";
@@ -76,6 +77,7 @@ export default function Home() {
   const [viewMode, setViewMode] = useState<WorldViewMode>("exterior");
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>("sunset");
   const [placingDecor, setPlacingDecor] = useState<CoupleInventoryResponse | null>(null);
+  const [isMuted, setIsMuted] = useState<boolean>(true); // Start muted cleanly until user enables audio
 
   // UI Drawer & Modal States
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -215,6 +217,17 @@ export default function Home() {
     loadInitialData();
   }, [loadInitialData]);
 
+  // Sync Lo-fi ambient pad with timeOfDay when unmuted
+  useEffect(() => {
+    soundEngine.setMuted(isMuted);
+    if (!isMuted) {
+      soundEngine.startAmbient(timeOfDay);
+    }
+    return () => {
+      soundEngine.stopAmbient();
+    };
+  }, [isMuted, timeOfDay]);
+
   // Escape key cancels Decor Placement mode or closes open modals
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -251,6 +264,7 @@ export default function Home() {
   // Chat Broadcast
   const handleLocalChat = (msg: string, emoji?: string) => {
     if (!currentUser) return;
+    soundEngine.playPop();
     const chatMsg: ChatMessage = {
       coupleId: couple ? couple.id : 1,
       userId: currentUser.id,
@@ -268,10 +282,10 @@ export default function Home() {
     if (!currentUser) return;
     try {
       const res = await questService.completeQuest(questId);
-      const bonusMsg = res.coOpBonusAwarded
-        ? " (+20% Co-op Streak Bonus vào Quỹ Chung & Tiến hóa Thú Cưng!)"
-        : "";
-      showNotification(`🎉 Hoàn thành nhiệm vụ! +EXP & +Vàng${bonusMsg}`);
+      const goldAmount = res.quest?.goldReward || 50;
+      phaserRef.current?.playGoldRewardFx(goldAmount);
+      const bonusMsg = res.coOpBonusAwarded ? " (+20% Co-op Bonus!)" : "";
+      showNotification(`🎉 +${goldAmount}G${bonusMsg}`);
       loadInitialData();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Thao tác thất bại";
@@ -466,6 +480,11 @@ export default function Home() {
     showNotification("🚗💨 Khởi động xe đi dạo hẹn hò cuối tuần! (+Hạnh phúc)");
   }, [showNotification]);
 
+  const handleCoupleHeart = useCallback(() => {
+    sendChat("", "💕");
+    showNotification("💕 Khoảnh khắc ngọt ngào của hai bạn!");
+  }, [sendChat, showNotification]);
+
   const handleEnterInterior = useCallback(() => {
     setViewMode("interior");
   }, []);
@@ -498,6 +517,17 @@ export default function Home() {
         onOpenStats={() => setIsStatsOpen(true)}
         onOpenDeposit={() => setIsDepositOpen(true)}
         isWsConnected={isConnected}
+        isMuted={isMuted}
+        onToggleMute={() => {
+          setIsMuted((prev) => {
+            const next = !prev;
+            if (!next) {
+              soundEngine.setMuted(false);
+              soundEngine.playPop();
+            }
+            return next;
+          });
+        }}
       />
 
       {/* Fullscreen Interactive World Stage */}
@@ -522,6 +552,7 @@ export default function Home() {
           onInteractBed={handleInteractBed}
           onInteractSofa={handleInteractSofa}
           onInteractCar={handleInteractCar}
+          onCoupleHeart={handleCoupleHeart}
           onEnterInterior={handleEnterInterior}
           onPlaceDecorTile={handlePlaceDecorTile}
           onSelectPlacedDecor={handleSelectPlacedDecor}

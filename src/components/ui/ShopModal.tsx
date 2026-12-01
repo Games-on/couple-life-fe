@@ -8,6 +8,7 @@ import {
   PurchaseItemRequest,
   CoupleInventoryResponse,
 } from "@/types/inventory";
+import { formatShortItemName, getItemRarity } from "@/types/game";
 
 interface ShopModalProps {
   isOpen: boolean;
@@ -55,10 +56,10 @@ export function ShopModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4">
-      <div className="w-full max-w-4xl bg-[#161226]/95 border border-white/15 rounded-3xl shadow-2xl flex flex-col overflow-hidden max-h-[88vh]">
+      <div className="w-full max-w-4xl bg-slate-900/90 backdrop-blur-xl border border-white/15 rounded-3xl shadow-2xl flex flex-col overflow-hidden max-h-[88vh]">
         {/* Header */}
-        <div className="px-6 py-3.5 border-b border-white/10 flex items-center justify-between bg-[#110d1e]">
-          <h2 className="text-sm font-bold text-slate-100 flex items-center gap-2">
+        <div className="px-6 py-3.5 border-b border-white/10 flex items-center justify-between bg-black/25">
+          <h2 className="text-sm font-bold text-white flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-pink-400" />
             Cửa Hàng
           </h2>
@@ -83,8 +84,8 @@ export function ShopModal({
           </div>
         </div>
 
-        {/* Sleek Category Tabs */}
-        <div className="px-6 py-2.5 bg-[#1b1630] border-b border-white/10 flex flex-wrap items-center gap-2">
+        {/* Category Tabs */}
+        <div className="px-6 py-2.5 bg-white/[0.03] border-b border-white/10 flex flex-wrap items-center gap-2">
           {[
             { type: "HOUSE" as ItemType, label: "Nhà", icon: Home },
             { type: "CAR" as ItemType, label: "Xe", icon: Car },
@@ -109,46 +110,44 @@ export function ShopModal({
           })}
         </div>
 
-        {/* Showcase Cards (Image + Name + Price + Primary Action, Description in Tooltip) */}
+        {/* RPG Rarity Showcase Grid */}
         <div className="p-5 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
           {filtered.map((item) => {
             const isOwned = ownedItemIds.has(item.id);
             const isUniqueCategory = item.type !== "DECOR";
             const canAffordCouple = coupleGold >= item.price;
             const canAffordPersonal = personalGold >= item.price;
+            const rarity = getItemRarity(item.price);
 
             return (
               <div
                 key={item.id}
                 title={item.description}
-                className="relative bg-[#221d38] border border-white/10 rounded-2xl p-3 flex flex-col justify-between gap-2.5 hover:border-pink-400/50 transition group shadow-lg"
+                className={`relative bg-white/[0.06] border ${rarity.borderClass} rounded-2xl p-3 flex flex-col justify-between gap-2.5 transition group shadow-lg`}
               >
-                {/* Preview Box with Hover Description Tooltip Overlay */}
-                <div className="relative h-32 w-full rounded-xl bg-gradient-to-b from-[#141024] to-[#2b2447] border border-white/5 flex items-center justify-center p-2 overflow-hidden">
+                <div className="relative h-32 w-full rounded-xl bg-gradient-to-b from-black/30 to-white/[0.04] flex items-center justify-center p-2 overflow-hidden">
                   <img
                     src={item.assetUrl}
                     alt={item.name}
                     className="max-h-full max-w-full object-contain drop-shadow-xl group-hover:scale-105 transition-transform duration-300"
                   />
-                  <span className="absolute top-1.5 right-1.5 text-[10px] font-bold text-amber-300 bg-black/70 backdrop-blur-sm border border-amber-500/40 px-2 py-0.5 rounded-full">
-                    {item.price === 0 ? "Free" : `${item.price.toLocaleString()} G`}
+                  <span className="absolute top-1.5 right-1.5 text-[10px] font-bold text-amber-300 bg-black/75 px-2 py-0.5 rounded-full border border-amber-500/40">
+                    {item.price === 0 ? "Free" : `${item.price.toLocaleString()}G`}
                   </span>
                   {isOwned && (
-                    <span className="absolute top-1.5 left-1.5 text-[10px] font-bold text-emerald-300 bg-emerald-950/90 border border-emerald-400/40 p-1 rounded-full">
+                    <span className="absolute top-1.5 left-1.5 text-emerald-300 bg-emerald-950/90 border border-emerald-400/40 p-1 rounded-full">
                       <CheckCircle2 className="w-3 h-3" />
                     </span>
                   )}
-                  {/* Sleek Hover Tooltip */}
                   <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 absolute inset-x-1.5 bottom-1.5 bg-slate-950/90 backdrop-blur-md text-[10px] text-slate-200 p-2 rounded-lg border border-white/15 line-clamp-3 leading-snug">
                     {item.description}
                   </div>
                 </div>
 
-                <h3 className="text-xs font-bold text-slate-100 line-clamp-1 text-center">
-                  {item.name}
+                <h3 className="text-xs font-bold text-white line-clamp-1 text-center">
+                  {formatShortItemName(item.name)}
                 </h3>
 
-                {/* Compact Action Row */}
                 <div className="flex items-center gap-1.5">
                   {isUniqueCategory && isOwned ? (
                     <button

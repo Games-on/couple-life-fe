@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, Dumbbell, BookOpen, Coins, Heart, Plus } from "lucide-react";
+import { Check, Dumbbell, BookOpen, Coins, Heart, Plus } from "lucide-react";
 import { QuestResponse, CycleType, StatType } from "@/types/quest";
 
 interface QuestPanelProps {
@@ -23,125 +23,134 @@ export function QuestPanel({
 
   const filtered = quests.filter((q) => q.cycleType === selectedCycle);
 
-  const getStatBadge = (stat: StatType) => {
+  const getStatIcon = (stat: StatType) => {
     switch (stat) {
       case "STRENGTH":
         return (
-          <span className="flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md bg-red-500/15 text-red-400 border border-red-500/30">
-            <Dumbbell className="w-3 h-3" /> Thể chất
+          <span
+            className="w-7 h-7 rounded-xl bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center justify-center shrink-0"
+            title="Thể chất"
+          >
+            <Dumbbell className="w-3.5 h-3.5" />
           </span>
         );
       case "INTELLIGENCE":
         return (
-          <span className="flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md bg-blue-500/15 text-blue-400 border border-blue-500/30">
-            <BookOpen className="w-3 h-3" /> Trí tuệ
+          <span
+            className="w-7 h-7 rounded-xl bg-sky-500/20 text-sky-400 border border-sky-500/30 flex items-center justify-center shrink-0"
+            title="Trí tuệ"
+          >
+            <BookOpen className="w-3.5 h-3.5" />
           </span>
         );
       case "WEALTH":
         return (
-          <span className="flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-400 border border-amber-500/30">
-            <Coins className="w-3 h-3" /> Tài chính
+          <span
+            className="w-7 h-7 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center shrink-0"
+            title="Tài chính"
+          >
+            <Coins className="w-3.5 h-3.5" />
           </span>
         );
       case "CHARISMA":
         return (
-          <span className="flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md bg-pink-500/15 text-pink-400 border border-pink-500/30">
-            <Heart className="w-3 h-3" /> Kết nối
+          <span
+            className="w-7 h-7 rounded-xl bg-pink-500/20 text-pink-400 border border-pink-500/30 flex items-center justify-center shrink-0"
+            title="Kết nối"
+          >
+            <Heart className="w-3.5 h-3.5" />
           </span>
         );
     }
   };
 
   return (
-    <div className="w-full bg-[#1e1b2e] border border-slate-700/60 rounded-2xl p-4 shadow-xl flex flex-col gap-4">
-      {/* Header & Tabs */}
-      <div className="flex items-center justify-between border-b border-slate-700/60 pb-3">
-        <h2 className="text-sm font-bold text-slate-100 flex items-center gap-2">
-          Hành Trình Nhiệm Vụ (Quests)
-        </h2>
-        <div className="flex items-center gap-2">
+    <div className="w-full flex flex-col gap-3">
+      {/* Compact Header & Cycle Pills */}
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-bold text-white tracking-tight">Nhiệm Vụ</h2>
+        <div className="flex items-center gap-1.5">
           {(["DAILY", "MONTHLY", "YEARLY"] as CycleType[]).map((cycle) => (
             <button
               key={cycle}
               onClick={() => setSelectedCycle(cycle)}
-              className={`text-xs px-2.5 py-1 rounded-lg font-medium transition ${
+              className={`text-[11px] px-2.5 py-1 rounded-full font-semibold transition ${
                 selectedCycle === cycle
-                  ? "bg-pink-500 text-white shadow-sm"
-                  : "bg-slate-800 text-slate-400 hover:text-slate-200"
+                  ? "bg-pink-500 text-white shadow-sm shadow-pink-500/30"
+                  : "bg-white/5 text-slate-300 hover:bg-white/10"
               }`}
             >
-              {cycle === "DAILY" ? "Hằng Ngày" : cycle === "MONTHLY" ? "Hằng Tháng" : "Hằng Năm"}
+              {cycle === "DAILY" ? "Ngày" : cycle === "MONTHLY" ? "Tháng" : "Năm"}
             </button>
           ))}
           <button
             onClick={onOpenCreateModal}
-            className="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-pink-400 transition"
+            className="w-7 h-7 rounded-full bg-white/10 hover:bg-pink-500/30 text-pink-300 flex items-center justify-center transition"
             title="Thêm nhiệm vụ"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
 
-      {/* Content states */}
+      {/* Content */}
       {loading ? (
-        <div className="py-8 flex flex-col items-center justify-center text-slate-400 gap-2">
+        <div className="py-8 flex justify-center">
           <div className="w-6 h-6 border-2 border-pink-500 border-t-transparent rounded-full animate-spin" />
-          <span className="text-xs">Đang tải nhiệm vụ...</span>
         </div>
       ) : error ? (
-        <div className="py-6 px-4 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-300 text-xs text-center">
+        <div className="p-3 bg-rose-500/15 border border-rose-500/30 rounded-xl text-rose-200 text-xs text-center">
           {error}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="py-8 text-center text-slate-500 text-xs">
-          Chưa có nhiệm vụ nào trong chu kỳ này. Nhấn &apos;+&apos; để thêm mục tiêu!
+        <div className="py-8 text-center text-slate-400 text-xs">
+          Trống. Bấm + để thêm mục tiêu.
         </div>
       ) : (
-        <div className="flex flex-col gap-2.5 max-h-[320px] overflow-y-auto pr-1">
+        <div className="flex flex-col gap-2 max-h-[68vh] overflow-y-auto pr-1">
           {filtered.map((quest) => {
             const isDone = quest.status === "COMPLETED";
             return (
               <div
                 key={quest.id}
-                className={`flex items-center justify-between p-3 rounded-xl border transition ${
+                className={`flex items-center gap-2.5 px-3 py-2.5 rounded-2xl border transition ${
                   isDone
-                    ? "bg-slate-900/40 border-slate-800/80 opacity-60"
-                    : "bg-[#2b2640] border-slate-700/60 hover:border-slate-600"
+                    ? "bg-white/[0.03] border-white/5 opacity-55"
+                    : "bg-white/[0.07] border-white/10 hover:border-pink-400/40"
                 }`}
               >
-                <div className="flex flex-col gap-1.5 flex-1 min-w-0 pr-3">
-                  <div className="flex items-center gap-2">
-                    {getStatBadge(quest.statType)}
-                    <span
-                      className={`text-xs font-semibold truncate ${
-                        isDone ? "line-through text-slate-500" : "text-slate-200"
-                      }`}
-                    >
-                      {quest.title}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3 text-[11px] text-slate-400">
-                    <span className="text-indigo-400">+{quest.expReward} EXP</span>
-                    <span>•</span>
-                    <span className="text-amber-400 font-medium">+{quest.goldReward} Gold</span>
-                  </div>
+                {getStatIcon(quest.statType)}
+
+                <span
+                  className={`flex-1 min-w-0 text-xs font-semibold truncate ${
+                    isDone ? "line-through text-slate-400" : "text-slate-100"
+                  }`}
+                  title={quest.title}
+                >
+                  {quest.title}
+                </span>
+
+                <div className="flex items-center gap-1 shrink-0 text-[10px] font-bold">
+                  <span className="px-1.5 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300">
+                    +{quest.expReward}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300">
+                    +{quest.goldReward}G
+                  </span>
                 </div>
 
-                <div>
-                  {isDone ? (
-                    <span className="flex items-center gap-1 text-emerald-400 text-xs font-medium px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Hoàn thành
-                    </span>
-                  ) : (
-                    <button
-                      onClick={() => onCompleteQuest(quest.id)}
-                      className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-medium text-xs shadow transition active:scale-95"
-                    >
-                      Nhận thưởng
-                    </button>
-                  )}
-                </div>
+                <button
+                  onClick={() => !isDone && onCompleteQuest(quest.id)}
+                  disabled={isDone}
+                  title={isDone ? "Đã xong" : "Hoàn thành"}
+                  className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition ${
+                    isDone
+                      ? "bg-emerald-500/20 text-emerald-400 cursor-default"
+                      : "bg-gradient-to-tr from-emerald-500 to-teal-400 hover:scale-105 text-slate-950 shadow-md shadow-emerald-500/35 active:scale-90"
+                  }`}
+                >
+                  <Check className="w-3.5 h-3.5 stroke-[2.8]" />
+                </button>
               </div>
             );
           })}

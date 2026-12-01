@@ -16,6 +16,7 @@ import { PetResponse } from "@/types/pet";
 export interface PhaserCanvasHandle {
   updatePartnerPosition: (data: PositionSync) => void;
   showSpeechBubble: (chat: ChatMessage) => void;
+  playGoldRewardFx: (goldAmount: number) => void;
   adjustZoom: (delta: number) => void;
   resetCamera: () => void;
 }
@@ -44,6 +45,7 @@ export default function PhaserCanvas({
   onInteractBed,
   onInteractSofa,
   onInteractCar,
+  onCoupleHeart,
   onEnterInterior,
   onPlaceDecorTile,
   onSelectPlacedDecor,
@@ -72,6 +74,7 @@ export default function PhaserCanvas({
     onInteractBed,
     onInteractSofa,
     onInteractCar,
+    onCoupleHeart,
     onEnterInterior,
     onPlaceDecorTile,
     onSelectPlacedDecor,
@@ -83,6 +86,9 @@ export default function PhaserCanvas({
     },
     showSpeechBubble: (chat: ChatMessage) => {
       sceneRef.current?.showSpeechBubble(chat);
+    },
+    playGoldRewardFx: (goldAmount: number) => {
+      sceneRef.current?.playGoldRewardFx(goldAmount);
     },
     adjustZoom: (delta: number) => {
       sceneRef.current?.adjustZoom(delta);
@@ -151,6 +157,7 @@ export default function PhaserCanvas({
       onInteractBed: () => callbacksRef.current.onInteractBed?.(),
       onInteractSofa: () => callbacksRef.current.onInteractSofa?.(),
       onInteractCar: () => callbacksRef.current.onInteractCar?.(),
+      onCoupleHeart: () => callbacksRef.current.onCoupleHeart?.(),
       onEnterInterior: () => callbacksRef.current.onEnterInterior?.(),
       onPlaceDecorTile: (id, gx, gy) => callbacksRef.current.onPlaceDecorTile?.(id, gx, gy),
       onSelectPlacedDecor: (inv) => callbacksRef.current.onSelectPlacedDecor?.(inv),

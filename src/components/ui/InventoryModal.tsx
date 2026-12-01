@@ -15,6 +15,7 @@ import {
 import { CoupleInventoryResponse, ItemType } from "@/types/inventory";
 import { CoupleResponse } from "@/types/couple";
 import { UserResponse } from "@/types/user";
+import { formatShortItemName, getItemRarity } from "@/types/game";
 
 interface InventoryModalProps {
   isOpen: boolean;
@@ -62,10 +63,10 @@ export function InventoryModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4">
-      <div className="w-full max-w-4xl bg-[#161226]/95 border border-white/15 rounded-3xl shadow-2xl flex flex-col overflow-hidden max-h-[88vh]">
+      <div className="w-full max-w-4xl bg-slate-900/90 backdrop-blur-xl border border-white/15 rounded-3xl shadow-2xl flex flex-col overflow-hidden max-h-[88vh]">
         {/* Header */}
-        <div className="px-6 py-3.5 border-b border-white/10 flex items-center justify-between bg-[#110d1e]">
-          <h2 className="text-sm font-bold text-slate-100 flex items-center gap-2">
+        <div className="px-6 py-3.5 border-b border-white/10 flex items-center justify-between bg-black/25">
+          <h2 className="text-sm font-bold text-white flex items-center gap-2">
             <Backpack className="w-4 h-4 text-violet-400" />
             Kho Đồ (<span className="text-pink-300 capitalize">{currentUser?.username}</span>)
           </h2>
@@ -88,8 +89,8 @@ export function InventoryModal({
           </div>
         </div>
 
-        {/* Sleek Tabs */}
-        <div className="px-6 py-2.5 bg-[#1b1630] border-b border-white/10 flex flex-wrap items-center gap-2">
+        {/* Tabs */}
+        <div className="px-6 py-2.5 bg-white/[0.03] border-b border-white/10 flex flex-wrap items-center gap-2">
           {[
             { type: "HOUSE" as ItemType, label: "Nhà", icon: Home },
             { type: "CAR" as ItemType, label: "Xe", icon: Car },
@@ -116,11 +117,11 @@ export function InventoryModal({
           })}
         </div>
 
-        {/* Sleek Owned Showcase Cards */}
+        {/* RPG Rarity Owned Grid */}
         <div className="p-5 overflow-y-auto">
           {filtered.length === 0 ? (
             <div className="py-12 text-center flex flex-col items-center gap-3 text-slate-400">
-              <p className="text-xs">Chưa có vật phẩm nào.</p>
+              <p className="text-xs">Chưa có vật phẩm.</p>
               <button
                 onClick={() => {
                   onClose();
@@ -135,18 +136,19 @@ export function InventoryModal({
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
               {filtered.map((inv) => {
                 const active = isEquipped(inv);
+                const rarity = getItemRarity(inv.item.price);
 
                 return (
                   <div
                     key={inv.id}
                     title={inv.item.description}
-                    className={`group rounded-2xl p-3 flex flex-col justify-between gap-2.5 transition border ${
+                    className={`group rounded-2xl p-3 flex flex-col justify-between gap-2.5 transition border shadow-lg ${
                       active
-                        ? "bg-violet-950/50 border-violet-400/60 shadow-lg shadow-violet-500/10"
-                        : "bg-[#221d38] border-white/10 hover:border-white/25"
+                        ? "bg-violet-950/50 border-emerald-400/70 shadow-emerald-500/15"
+                        : `bg-white/[0.06] ${rarity.borderClass}`
                     }`}
                   >
-                    <div className="relative h-32 w-full rounded-xl bg-gradient-to-b from-[#141024] to-[#2b2447] border border-white/5 flex items-center justify-center p-2 overflow-hidden">
+                    <div className="relative h-32 w-full rounded-xl bg-gradient-to-b from-black/30 to-white/[0.04] flex items-center justify-center p-2 overflow-hidden">
                       <img
                         src={inv.item.assetUrl}
                         alt={inv.item.name}
@@ -155,7 +157,7 @@ export function InventoryModal({
                       {active && (
                         <span className="absolute top-1.5 left-1.5 text-[10px] font-bold text-emerald-300 bg-emerald-950/90 border border-emerald-400/50 px-2 py-0.5 rounded-full flex items-center gap-1">
                           <Check className="w-3 h-3" />
-                          {inv.item.type === "DECOR" ? "Đang đặt" : "Đang dùng"}
+                          {inv.item.type === "DECOR" ? "Đã đặt" : "Đang dùng"}
                         </span>
                       )}
                       <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 absolute inset-x-1.5 bottom-1.5 bg-slate-950/90 backdrop-blur-md text-[10px] text-slate-200 p-2 rounded-lg border border-white/15 line-clamp-3 leading-snug">
@@ -163,8 +165,8 @@ export function InventoryModal({
                       </div>
                     </div>
 
-                    <h3 className="text-xs font-bold text-slate-100 line-clamp-1 text-center">
-                      {inv.item.name}
+                    <h3 className="text-xs font-bold text-white line-clamp-1 text-center">
+                      {formatShortItemName(inv.item.name)}
                     </h3>
 
                     <div className="flex items-center gap-1.5">
@@ -194,13 +196,13 @@ export function InventoryModal({
                         <button
                           onClick={() => onEquipItem(inv.id)}
                           disabled={active}
-                          className={`flex-1 text-[11px] py-1.5 rounded-xl font-bold transition ${
+                          className={`flex-1 text-[11px] py-1.5 rounded-xl font-bold transition flex items-center justify-center gap-1 ${
                             active
-                              ? "bg-slate-800 text-slate-400 cursor-default"
+                              ? "bg-emerald-500/15 text-emerald-300 cursor-default border border-emerald-500/30"
                               : "bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:from-violet-400 hover:to-fuchsia-400 text-white shadow"
                           }`}
                         >
-                          {active ? "Đang Dùng" : "Sử Dụng"}
+                          {active ? <Check className="w-3.5 h-3.5" /> : "Trang Bị"}
                         </button>
                       )}
                     </div>

@@ -3,6 +3,7 @@ import { PositionSync, ChatMessage, StickyNoteResponse } from "@/types/interacti
 import { CoupleInventoryResponse } from "@/types/inventory";
 import { PetResponse } from "@/types/pet";
 import { WorldViewMode, TimeOfDay, mapAssetUrlToKey } from "@/types/game";
+import { soundEngine } from "@/utils/soundEngine";
 
 export type { WorldViewMode, TimeOfDay };
 
@@ -14,6 +15,7 @@ export interface SceneCallbacks {
   onInteractBed?: () => void;
   onInteractSofa?: () => void;
   onInteractCar?: () => void;
+  onCoupleHeart?: () => void;
   onEnterInterior?: () => void;
   onPlaceDecorTile?: (inventoryId: number, gridX: number, gridY: number) => void;
   onSelectPlacedDecor?: (inv: CoupleInventoryResponse) => void;
@@ -112,6 +114,8 @@ export class IsometricScene extends Phaser.Scene {
   private player2!: Phaser.GameObjects.Container;
   private ghostContainer?: Phaser.GameObjects.Container;
   private ghostHighlight?: Phaser.GameObjects.Graphics;
+  private hoverIconPill?: Phaser.GameObjects.Container;
+  private coupleHeartBtn?: Phaser.GameObjects.Container;
   private chimneyTimer?: Phaser.Time.TimerEvent;
   private carFxContainer?: Phaser.GameObjects.Container;
 
@@ -128,6 +132,10 @@ export class IsometricScene extends Phaser.Scene {
   private p2Screen = { x: 0, y: 0 };
   private walkStep = 0;
   private lastDustTime = 0;
+
+  // Autonomous Idle Behavior
+  private lastActionTime = 0;
+  private lastIdleActionTime = 0;
 
   // Proximity UI
   private proximityTooltip?: Phaser.GameObjects.Container;
@@ -171,19 +179,21 @@ export class IsometricScene extends Phaser.Scene {
 
   create() {
     this.isReady = true;
+    this.lastActionTime = this.time.now;
     this.skyLayer = this.add.container(0, 0).setDepth(-500);
     this.worldLayer = this.add.container(0, 0).setDepth(0);
     this.fxLayer = this.add.container(0, 0).setDepth(210);
 
     this.ghostHighlight = this.add.graphics().setDepth(95).setVisible(false);
     this.ghostContainer = this.add.container(0, 0).setDepth(120).setVisible(false);
+    this.hoverIconPill = this.createHoverIconPill().setVisible(false);
 
     // Characters
     this.player1 = this.createCharacterEntity("alex", "Alex", this.p1OutfitKey);
     this.player2 = this.createCharacterEntity("sam", "Sam", this.p2OutfitKey);
 
-    this.proximityTooltip = this.createProximityTooltip();
-    this.proximityTooltip.setVisible(false);
+    this.coupleHeartBtn = this.createCoupleHeartButton().setVisible(false);
+    this.proximityTooltip = this.createProximityTooltip().setVisible(false);
 
     this.centerScene(this.scale.width, this.scale.height);
     this.renderSkyBackdrop();
@@ -239,6 +249,8 @@ export class IsometricScene extends Phaser.Scene {
     // Click to Place Decor OR Walk
     this.input.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
       if (pointer.y < 60) return;
+      this.lastActionTime = this.time.now;
+
       const worldPt = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
       const grid = this.fromIso(worldPt.x, worldPt.y);
 
@@ -246,6 +258,7 @@ export class IsometricScene extends Phaser.Scene {
         const gx = Math.round(grid.x);
         const gy = Math.round(grid.y);
         if (gx >= 0 && gx <= 9 && gy >= 0 && gy <= 9) {
+          soundEngine.playPop();
           this.callbacks?.onPlaceDecorTile?.(this.placingDecor.id, gx, gy);
         }
         return;
@@ -275,7 +288,7 @@ export class IsometricScene extends Phaser.Scene {
     });
   }
 
-  // --- PUBLIC STATE RECONCILIATION ---
+  // --- PUBLIC STATE RECONCILIATION & FX ---
 
   public syncState(next: Partial<SceneConfigData>) {
     let needsWorldRebuild = false;
@@ -337,12 +350,102 @@ export class IsometricScene extends Phaser.Scene {
 
     if (needsSkyRebuild) this.renderSkyBackdrop();
     if (needsWorldRebuild) {
+      this.hoverIconPill?.setVisible(false);
       this.renderWorld();
       this.syncCharacterPositions();
     }
     if (needsOutfitUpdate) {
       this.updateCharacterTexture(this.player1, "alex", this.p1OutfitKey);
       this.updateCharacterTexture(this.player2, "sam", this.p2OutfitKey);
+    }
+  }
+
+  public playGoldRewardFx(goldAmount: number) {
+    if (!this.isReady || !this.player1) return;
+    soundEngine.playGoldTing();
+
+    const cx = this.player1.x;
+    const cy = this.player1.y - 95;
+
+    // Floating +Gold text
+    const rewardText = this.add
+      .text(cx, cy, `+${goldAmount}G`, {
+        fontSize: "16px",
+        fontFamily: "system-ui, sans-serif",
+        fontStyle: "bold",
+        color: "#fde047",
+        stroke: "#451a03",
+        strokeThickness: 4,
+      })
+      .setOrigin(0.5)
+      .setDepth(300);
+
+    this.tweens.add({
+      targets: rewardText,
+      y: cy - 58,
+      scale: 1.25,
+      alpha: 0,
+      duration: 1300,
+      ease: "Cubic.easeOut",
+      onComplete: () => rewardText.destroy(),
+    });
+
+    // Gold & Heart Particle Burst
+    const glyphs = ["✨", "🪙", "💛", "⭐"];
+    for (let i = 0; i < 10; i++) {
+      const angle = (Math.PI * 2 * i) / 10;
+      const dist = Phaser.Math.Between(30, 68);
+      const p = this.add
+        .text(cx, cy + 12, glyphs[i % glyphs.length], { fontSize: "14px" })
+        .setOrigin(0.5)
+        .setDepth(299);
+      this.tweens.add({
+        targets: p,
+        x: cx + Math.cos(angle) * dist,
+        y: cy + 12 + Math.sin(angle) * dist - 18,
+        alpha: 0,
+        scale: 0.5,
+        duration: 850,
+        ease: "Quad.easeOut",
+        onComplete: () => p.destroy(),
+      });
+    }
+  }
+
+  public playCoupleHeartCelebration() {
+    if (!this.isReady || !this.player1 || !this.player2) return;
+    soundEngine.playCoupleHeart();
+
+    [this.player1, this.player2].forEach((p) => {
+      this.tweens.add({
+        targets: p,
+        y: p.y - 16,
+        duration: 180,
+        yoyo: true,
+        repeat: 1,
+        ease: "Quad.easeOut",
+      });
+    });
+
+    const mx = (this.player1.x + this.player2.x) / 2;
+    const my = (this.player1.y + this.player2.y) / 2 - 70;
+    const hearts = ["💖", "💕", "💗", "✨"];
+    for (let i = 0; i < 12; i++) {
+      const h = this.add
+        .text(mx + Phaser.Math.Between(-24, 24), my, hearts[i % hearts.length], {
+          fontSize: `${Phaser.Math.Between(14, 20)}px`,
+        })
+        .setOrigin(0.5)
+        .setDepth(305);
+      this.tweens.add({
+        targets: h,
+        y: my - Phaser.Math.Between(45, 95),
+        x: h.x + Phaser.Math.Between(-35, 35),
+        alpha: 0,
+        duration: Phaser.Math.Between(900, 1400),
+        ease: "Cubic.easeOut",
+        onComplete: () => h.destroy(),
+      });
     }
   }
 
@@ -382,6 +485,7 @@ export class IsometricScene extends Phaser.Scene {
   // --- SMOOTH WALK + JUICE ---
 
   private walkPlayerTo(gx: number, gy: number, onArrive?: () => void) {
+    this.lastActionTime = this.time.now;
     const startX = this.p1Grid.x;
     const startY = this.p1Grid.y;
     const dx = gx - startX;
@@ -411,6 +515,7 @@ export class IsometricScene extends Phaser.Scene {
         this.player1.setPosition(iso.x, iso.y + hop);
         this.player1.setDepth(cx + cy + 30);
         this.spawnFootstepDust(iso.x, iso.y + 4);
+        soundEngine.playFootstep();
       },
       onComplete: () => {
         this.p1Grid = { x: gx, y: gy };
@@ -424,8 +529,8 @@ export class IsometricScene extends Phaser.Scene {
   private playSquashAndStretch(target: Phaser.GameObjects.GameObject) {
     this.tweens.add({
       targets: target,
-      scaleX: 1.14,
-      scaleY: 0.86,
+      scaleX: (target as Phaser.GameObjects.Sprite).scaleX * 1.14,
+      scaleY: (target as Phaser.GameObjects.Sprite).scaleY * 0.86,
       duration: 110,
       yoyo: true,
       ease: "Quad.easeOut",
@@ -495,7 +600,6 @@ export class IsometricScene extends Phaser.Scene {
       g.fillRect(cx - w, startY + i * bandH, w * 2, bandH + 2);
     }
 
-    // Sun or Moon
     if (this.timeOfDay === "day") {
       g.fillStyle(0xfef08a, 0.25);
       g.fillCircle(cx + 340, cy - 230, 85);
@@ -515,11 +619,10 @@ export class IsometricScene extends Phaser.Scene {
 
     this.skyLayer.add(g);
 
-    // Stars (Night) or Multi-layer Parallax Clouds (Day/Sunset)
     if (this.timeOfDay === "night") {
-      for (let i = 0; i < 55; i++) {
-        const sx = cx + Phaser.Math.Between(-780, 780);
-        const sy = cy + Phaser.Math.Between(-440, 220);
+      for (let i = 0; i < 60; i++) {
+        const sx = cx + Phaser.Math.Between(-800, 800);
+        const sy = cy + Phaser.Math.Between(-450, 230);
         const star = this.add.circle(sx, sy, Phaser.Math.FloatBetween(1, 2.4), 0xfef9c3, 0.8);
         this.tweens.add({
           targets: star,
@@ -533,7 +636,7 @@ export class IsometricScene extends Phaser.Scene {
     } else {
       const baseAlpha = this.timeOfDay === "day" ? 0.55 : 0.22;
       const cloudDefs = [
-        { x: cx - 520, y: cy - 230, s: 1.3, dur: 18000, a: baseAlpha * 0.7 },
+        { x: cx - 540, y: cy - 230, s: 1.3, dur: 18000, a: baseAlpha * 0.7 },
         { x: cx + 240, y: cy - 270, s: 1.1, dur: 15000, a: baseAlpha * 0.65 },
         { x: cx - 180, y: cy - 290, s: 0.9, dur: 11000, a: baseAlpha },
         { x: cx + 480, y: cy - 170, s: 1.0, dur: 9500, a: baseAlpha },
@@ -568,44 +671,47 @@ export class IsometricScene extends Phaser.Scene {
     }
 
     if (this.viewMode === "exterior") {
-      this.renderExteriorEstate();
+      this.renderExteriorFloatingIsland();
     } else {
       this.renderInteriorRoom();
     }
 
-    // Floating Fireflies / Light Motes in Sunset & Night
-    if (this.timeOfDay !== "day") {
-      const centerIso = this.toIso(5, 5);
-      for (let i = 0; i < 20; i++) {
-        const fx = centerIso.x + Phaser.Math.Between(-300, 300);
-        const fy = centerIso.y + Phaser.Math.Between(-180, 190);
-        const mote = this.add.circle(fx, fy, Phaser.Math.FloatBetween(1.8, 3), 0xfef08a, 0.8);
-        this.fxLayer.add(mote);
-        this.tweens.add({
-          targets: mote,
-          y: fy - Phaser.Math.Between(20, 48),
-          x: fx + Phaser.Math.Between(-22, 22),
-          alpha: { from: 0.1, to: 0.95 },
-          duration: Phaser.Math.Between(2200, 4400),
-          yoyo: true,
-          repeat: -1,
-          ease: "Sine.easeInOut",
-        });
-      }
+    // Floating Fireflies / Dust Motes
+    const centerIso = this.toIso(5, 5);
+    const moteColor = this.timeOfDay === "day" ? 0xfef9c3 : 0xfef08a;
+    const moteCount = this.timeOfDay === "day" ? 10 : 22;
+    for (let i = 0; i < moteCount; i++) {
+      const fx = centerIso.x + Phaser.Math.Between(-300, 300);
+      const fy = centerIso.y + Phaser.Math.Between(-180, 190);
+      const mote = this.add.circle(fx, fy, Phaser.Math.FloatBetween(1.6, 2.8), moteColor, 0.75);
+      this.fxLayer.add(mote);
+      this.tweens.add({
+        targets: mote,
+        y: fy - Phaser.Math.Between(20, 48),
+        x: fx + Phaser.Math.Between(-22, 22),
+        alpha: { from: 0.1, to: 0.9 },
+        duration: Phaser.Math.Between(2200, 4400),
+        yoyo: true,
+        repeat: -1,
+        ease: "Sine.easeInOut",
+      });
     }
   }
 
-  // --- EXTERIOR ESTATE ---
+  // --- FLOATING SKY ISLAND (EXTERIOR) ---
 
-  private renderExteriorEstate() {
-    this.drawIsometricIslandBase(-2, 11, -2, 11, true);
+  private renderExteriorFloatingIsland() {
+    this.drawFloatingIslandBase(-2, 11, -2, 11);
 
     const houseKey = mapAssetUrlToKey(this.houseAssetUrl) || "house_lv1_cottage_cozy";
     const houseCenter = this.toIso(4.0, 3.6);
 
+    // Soft layered ground shadow under house
     const shadowG = this.add.graphics().setDepth(2);
-    shadowG.fillStyle(0x000000, 0.25);
-    shadowG.fillEllipse(houseCenter.x, houseCenter.y + 72, 420, 150);
+    shadowG.fillStyle(0x000000, 0.14);
+    shadowG.fillEllipse(houseCenter.x, houseCenter.y + 74, 440, 160);
+    shadowG.fillStyle(0x000000, 0.24);
+    shadowG.fillEllipse(houseCenter.x, houseCenter.y + 70, 380, 130);
     this.worldLayer.add(shadowG);
 
     if (this.textures.exists(houseKey)) {
@@ -617,38 +723,30 @@ export class IsometricScene extends Phaser.Scene {
       houseImg.setScale(targetWidth / houseImg.width);
       houseImg.setDepth(12);
 
-      // Subtle glowing doorway portal icon (no verbose dark label)
+      // Doorway subtle glow portal on hover
       const doorPortal = this.add.container(houseCenter.x + 12, houseCenter.y + 18).setDepth(18);
-      const portalGlow = this.add.circle(0, 0, 16, 0xfef08a, 0.25);
-      const portalIcon = this.add.text(0, 0, "🚪", { fontSize: "18px" }).setOrigin(0.5);
+      const portalGlow = this.add.circle(0, 0, 16, 0xfef08a, 0.22);
+      const portalIcon = this.add.text(0, 0, "🚪", { fontSize: "17px" }).setOrigin(0.5).setAlpha(0.75);
       doorPortal.add([portalGlow, portalIcon]);
-      this.tweens.add({
-        targets: portalGlow,
-        scale: 1.35,
-        alpha: { from: 0.2, to: 0.5 },
-        duration: 1400,
-        yoyo: true,
-        repeat: -1,
-      });
       this.worldLayer.add(doorPortal);
 
       houseImg.setInteractive({ useHandCursor: true });
       houseImg.on("pointerover", () => {
         portalGlow.setFillStyle(0xf472b6, 0.65);
-        portalIcon.setScale(1.2);
+        portalIcon.setScale(1.25).setAlpha(1);
       });
       houseImg.on("pointerout", () => {
-        portalGlow.setFillStyle(0xfef08a, 0.25);
-        portalIcon.setScale(1);
+        portalGlow.setFillStyle(0xfef08a, 0.22);
+        portalIcon.setScale(1).setAlpha(0.75);
       });
       houseImg.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
         if (pointer.rightButtonDown()) return;
+        soundEngine.playPop();
         this.callbacks?.onEnterInterior?.();
       });
 
       this.worldLayer.add(houseImg);
 
-      // Warm window & lantern glow in Sunset / Night
       if (this.timeOfDay !== "day") {
         const winGlow = this.add
           .circle(houseCenter.x - 45, houseCenter.y - 60, 75, 0xfbbf24, this.timeOfDay === "night" ? 0.24 : 0.14)
@@ -659,7 +757,6 @@ export class IsometricScene extends Phaser.Scene {
         this.worldLayer.add([winGlow, porchGlow]);
       }
 
-      // Chimney Smoke Emitter
       const smokeOrigin = {
         x: houseCenter.x + (this.houseLevel >= 3 ? -60 : 12),
         y: houseCenter.y - (this.houseLevel >= 3 ? 235 : 210),
@@ -671,7 +768,7 @@ export class IsometricScene extends Phaser.Scene {
       });
     }
 
-    // Parked Active Vehicle (Clickable: Headlights + Exhaust + Date Reward!)
+    // Parked Vehicle with Soft Drop Shadow
     const carKey = mapAssetUrlToKey(this.carAssetUrl);
     if (carKey && this.textures.exists(carKey)) {
       const carIso = this.toIso(8.8, 6.2);
@@ -681,6 +778,8 @@ export class IsometricScene extends Phaser.Scene {
       this.fillIsoDiamond(padG, carIso.x, carIso.y - 14, 150, 75);
       padG.lineStyle(2, 0x94a3b8, 0.45);
       this.strokeIsoDiamond(padG, carIso.x, carIso.y - 14, 150, 75);
+      padG.fillStyle(0x000000, 0.28);
+      padG.fillEllipse(carIso.x, carIso.y - 4, 110, 42);
       this.worldLayer.add(padG);
 
       this.carFxContainer = this.add.container(carIso.x, carIso.y + 12).setDepth(21);
@@ -692,15 +791,133 @@ export class IsometricScene extends Phaser.Scene {
       carImg.setScale((isMoto ? 82 : 148) / carImg.width);
       carImg.setDepth(20);
       carImg.setInteractive({ useHandCursor: true });
+      carImg.on("pointerover", () => this.showHoverPill(carIso.x, carIso.y - 52, "🚗"));
+      carImg.on("pointerout", () => this.hideHoverPill());
       carImg.on("pointerdown", () => {
         this.playSquashAndStretch(carImg);
         this.playCarStartFx(carIso.x, carIso.y + 12);
+        soundEngine.playPop();
         this.callbacks?.onInteractCar?.();
       });
       this.worldLayer.add(carImg);
     }
 
     this.drawGardenPetCorner(1.2, 8.0);
+  }
+
+  private drawFloatingIslandBase(minX: number, maxX: number, minY: number, maxY: number) {
+    const g = this.add.graphics().setDepth(0);
+
+    // Floating Satellite Stone/Moss Islets in Sky
+    const islets = [
+      { gx: -4.2, gy: 4.5, w: 72, h: 36 },
+      { gx: 13.5, gy: 3.5, w: 84, h: 42 },
+      { gx: 4.5, gy: 13.8, w: 62, h: 31 },
+    ];
+    islets.forEach((isl) => {
+      const p = this.toIso(isl.gx, isl.gy);
+      g.fillStyle(0x4a3525, 0.9);
+      g.fillTriangle(p.x - isl.w / 2, p.y, p.x + isl.w / 2, p.y, p.x, p.y + 28);
+      g.fillStyle(this.timeOfDay === "night" ? 0x1a4731 : 0x38a169, 0.95);
+      this.fillIsoDiamond(g, p.x, p.y, isl.w, isl.h);
+    });
+
+    // Multi-layered Rocky Cliff & Soil Edge underneath main island
+    const leftC = this.toIso(minX, maxY + 1);
+    const bottomC = this.toIso(maxX + 1, maxY + 1);
+    const rightC = this.toIso(maxX + 1, minY);
+
+    // Top soil rim (20px)
+    g.fillStyle(0x5c4033, 1);
+    g.beginPath();
+    g.moveTo(leftC.x, leftC.y);
+    g.lineTo(bottomC.x, bottomC.y);
+    g.lineTo(bottomC.x, bottomC.y + 20);
+    g.lineTo(leftC.x, leftC.y + 20);
+    g.closePath();
+    g.fillPath();
+
+    g.fillStyle(0x7c5841, 1);
+    g.beginPath();
+    g.moveTo(bottomC.x, bottomC.y);
+    g.lineTo(rightC.x, rightC.y);
+    g.lineTo(rightC.x, rightC.y + 20);
+    g.lineTo(bottomC.x, bottomC.y + 20);
+    g.closePath();
+    g.fillPath();
+
+    // Lower stone bedrock (24px)
+    g.fillStyle(0x334155, 1);
+    g.beginPath();
+    g.moveTo(leftC.x + 12, leftC.y + 20);
+    g.lineTo(bottomC.x, bottomC.y + 20);
+    g.lineTo(bottomC.x, bottomC.y + 44);
+    g.lineTo(leftC.x + 28, leftC.y + 38);
+    g.closePath();
+    g.fillPath();
+
+    g.fillStyle(0x475569, 1);
+    g.beginPath();
+    g.moveTo(bottomC.x, bottomC.y + 20);
+    g.lineTo(rightC.x - 12, rightC.y + 20);
+    g.lineTo(rightC.x - 28, rightC.y + 38);
+    g.lineTo(bottomC.x, bottomC.y + 44);
+    g.closePath();
+    g.fillPath();
+
+    // Grass Lawn Tiles + Garden Pathway
+    for (let x = minX; x <= maxX; x++) {
+      for (let y = minY; y <= maxY; y++) {
+        const iso = this.toIso(x, y);
+        const isChecker = (x + y) % 2 === 0;
+        const grassCol =
+          this.timeOfDay === "night"
+            ? isChecker
+              ? 0x1a4731
+              : 0x153a28
+            : isChecker
+            ? 0x48bb78
+            : 0x38a169;
+        g.fillStyle(grassCol, 0.97);
+        this.fillIsoDiamond(g, iso.x, iso.y, this.tileW + 1, this.tileH + 1);
+
+        if (x >= 4 && x <= 5 && y >= 7) {
+          g.fillStyle(0xcbd5e0, 0.85);
+          this.fillIsoDiamond(g, iso.x, iso.y + 3, this.tileW * 0.65, this.tileH * 0.65);
+        }
+      }
+    }
+
+    // Low Wooden Perimeter Fence along front edges (y=11 & x=11)
+    for (let fx = minX; fx <= maxX; fx += 2) {
+      if (fx >= 4 && fx <= 5) continue; // Pathway opening
+      const fp = this.toIso(fx, maxY + 0.6);
+      g.fillStyle(0x78350f, 1);
+      g.fillRect(fp.x - 3, fp.y - 16, 6, 16);
+      g.fillStyle(0x92400e, 1);
+      g.fillRect(fp.x - 18, fp.y - 12, 36, 4);
+    }
+
+    // Corner Garden Lanterns with Warm Night/Sunset Glow
+    const lanternPositions = [
+      this.toIso(3.5, 11.2),
+      this.toIso(6.5, 11.2),
+      this.toIso(-1.5, 10.8),
+    ];
+    lanternPositions.forEach((lp) => {
+      g.fillStyle(0x1e293b, 1);
+      g.fillRect(lp.x - 2, lp.y - 22, 4, 22);
+      g.fillStyle(0xfef08a, 1);
+      g.fillCircle(lp.x, lp.y - 24, 4);
+      if (this.timeOfDay !== "day") {
+        const glow = this.add
+          .circle(lp.x, lp.y - 24, 34, 0xfbbf24, this.timeOfDay === "night" ? 0.32 : 0.16)
+          .setDepth(14);
+        this.worldLayer.add(glow);
+      }
+    });
+
+    this.worldLayer.add(g);
   }
 
   private spawnChimneySmoke(x: number, y: number) {
@@ -725,7 +942,6 @@ export class IsometricScene extends Phaser.Scene {
     if (!this.carFxContainer) return;
     this.carFxContainer.removeAll(true);
 
-    // Warm Headlight Beams
     const beam = this.add.graphics();
     beam.fillStyle(0xfef08a, 0.45);
     beam.beginPath();
@@ -743,7 +959,6 @@ export class IsometricScene extends Phaser.Scene {
       onComplete: () => beam.destroy(),
     });
 
-    // Exhaust Smoke Puffs
     for (let i = 0; i < 4; i++) {
       this.time.delayedCall(i * 150, () => {
         const smoke = this.add.circle(x + 32, y - 10, 5, 0xcbd5e1, 0.7).setDepth(25);
@@ -761,7 +976,7 @@ export class IsometricScene extends Phaser.Scene {
     }
   }
 
-  // --- COZY INTERIOR ROOM (DIEGETIC INTERACTIONS) ---
+  // --- COZY INTERIOR ROOM ---
 
   private renderInteriorRoom() {
     const g = this.add.graphics().setDepth(0);
@@ -770,14 +985,14 @@ export class IsometricScene extends Phaser.Scene {
     const cBottom = this.toIso(10, 10);
     const cRight = this.toIso(10, 0);
     const cTop = this.toIso(0, 0);
-    const slabDepth = 20;
 
+    // Floating Island Earth/Wood Cliff beneath room
     g.fillStyle(0x451a03, 1);
     g.beginPath();
     g.moveTo(cLeft.x, cLeft.y);
     g.lineTo(cBottom.x, cBottom.y);
-    g.lineTo(cBottom.x, cBottom.y + slabDepth);
-    g.lineTo(cLeft.x, cLeft.y + slabDepth);
+    g.lineTo(cBottom.x, cBottom.y + 22);
+    g.lineTo(cLeft.x, cLeft.y + 22);
     g.closePath();
     g.fillPath();
 
@@ -785,8 +1000,27 @@ export class IsometricScene extends Phaser.Scene {
     g.beginPath();
     g.moveTo(cBottom.x, cBottom.y);
     g.lineTo(cRight.x, cRight.y);
-    g.lineTo(cRight.x, cRight.y + slabDepth);
-    g.lineTo(cBottom.x, cBottom.y + slabDepth);
+    g.lineTo(cRight.x, cRight.y + 22);
+    g.lineTo(cBottom.x, cBottom.y + 22);
+    g.closePath();
+    g.fillPath();
+
+    // Stone lower rim
+    g.fillStyle(0x334155, 1);
+    g.beginPath();
+    g.moveTo(cLeft.x + 10, cLeft.y + 22);
+    g.lineTo(cBottom.x, cBottom.y + 22);
+    g.lineTo(cBottom.x, cBottom.y + 36);
+    g.lineTo(cLeft.x + 22, cLeft.y + 32);
+    g.closePath();
+    g.fillPath();
+
+    g.fillStyle(0x475569, 1);
+    g.beginPath();
+    g.moveTo(cBottom.x, cBottom.y + 22);
+    g.lineTo(cRight.x - 10, cRight.y + 22);
+    g.lineTo(cRight.x - 22, cRight.y + 32);
+    g.lineTo(cBottom.x, cBottom.y + 36);
     g.closePath();
     g.fillPath();
 
@@ -802,8 +1036,12 @@ export class IsometricScene extends Phaser.Scene {
     }
 
     const wallH = 148;
-    // Left Back Wall
-    g.fillStyle(this.timeOfDay === "night" ? 0xd6cfc2 : 0xfef3c7, 1);
+    const leftWallCol =
+      this.timeOfDay === "night" ? 0xd6cfc2 : this.timeOfDay === "sunset" ? 0xfde68a : 0xfef3c7;
+    const rightWallCol =
+      this.timeOfDay === "night" ? 0xe7e0d3 : this.timeOfDay === "sunset" ? 0xfed7aa : 0xfffbeb;
+
+    g.fillStyle(leftWallCol, 1);
     g.beginPath();
     g.moveTo(cTop.x, cTop.y);
     g.lineTo(cLeft.x, cLeft.y);
@@ -821,8 +1059,7 @@ export class IsometricScene extends Phaser.Scene {
     g.closePath();
     g.fillPath();
 
-    // Right Back Wall
-    g.fillStyle(this.timeOfDay === "night" ? 0xe7e0d3 : 0xfffbeb, 1);
+    g.fillStyle(rightWallCol, 1);
     g.beginPath();
     g.moveTo(cTop.x, cTop.y);
     g.lineTo(cRight.x, cRight.y);
@@ -840,7 +1077,7 @@ export class IsometricScene extends Phaser.Scene {
     g.closePath();
     g.fillPath();
 
-    // Panoramic Sunlit Window with Wooden Mullions
+    // Panoramic Window + Sunbeams
     const winA = this.toIso(3.5, 0);
     const winB = this.toIso(6.5, 0);
     const winMid = this.toIso(5.0, 0);
@@ -860,13 +1097,15 @@ export class IsometricScene extends Phaser.Scene {
     g.lineBetween(winMid.x, winMid.y - 44, winMid.x, winMid.y - 122);
     g.lineBetween(winA.x, winA.y - 83, winB.x, winB.y - 83);
 
+    // Morning Sunbeams & Sunset Long Shadows
     if (this.timeOfDay !== "night") {
-      g.fillStyle(0xfef08a, this.timeOfDay === "sunset" ? 0.18 : 0.12);
+      const beamReach = this.timeOfDay === "sunset" ? 5.2 : 3.8;
+      g.fillStyle(0xfef08a, this.timeOfDay === "sunset" ? 0.2 : 0.14);
       g.beginPath();
       g.moveTo(winA.x, winA.y);
       g.lineTo(winB.x, winB.y);
-      const beamB = this.toIso(6.5, 3.8);
-      const beamA = this.toIso(3.5, 3.8);
+      const beamB = this.toIso(6.5, beamReach);
+      const beamA = this.toIso(3.5, beamReach);
       g.lineTo(beamB.x, beamB.y);
       g.lineTo(beamA.x, beamA.y);
       g.closePath();
@@ -875,10 +1114,14 @@ export class IsometricScene extends Phaser.Scene {
 
     this.worldLayer.add(g);
 
-    // Fairy string lights along right wall
+    // Fairy string lights with warm bloom
     for (let i = 1; i <= 9; i++) {
       const p = this.toIso(i, 0);
       const bulb = this.add.circle(p.x, p.y - wallH + 12 + Math.sin(i) * 4, 3, 0xfef08a).setDepth(6);
+      if (this.timeOfDay === "night") {
+        const halo = this.add.circle(bulb.x, bulb.y, 12, 0xfbbf24, 0.2).setDepth(5);
+        this.worldLayer.add(halo);
+      }
       this.tweens.add({
         targets: bulb,
         alpha: { from: 0.45, to: 1 },
@@ -889,10 +1132,8 @@ export class IsometricScene extends Phaser.Scene {
       this.worldLayer.add(bulb);
     }
 
-    // Diegetic Wall Sticky Notes Pinboard (Click directly to open Notes!)
     this.renderDiegeticStickyNotes();
 
-    // Render Placed Furniture
     for (const inv of this.placedDecor) {
       if (inv.item.type !== "DECOR") continue;
       if (inv.gridX === null || inv.gridY === null) continue;
@@ -913,20 +1154,17 @@ export class IsometricScene extends Phaser.Scene {
     cork.strokeRoundedRect(-22, -16, 44, 32, 4);
     board.add(cork);
 
-    // Mini sticky notes pinned on corkboard
     const noteColors = [0xfef08a, 0xfbcfe8, 0xbae6fd];
     const count = Math.min(3, Math.max(1, this.notes.length));
     for (let i = 0; i < count; i++) {
       const note = this.add.graphics();
       note.fillStyle(noteColors[i % noteColors.length], 1);
       note.fillRect(-14 + i * 11, -10 + (i % 2) * 5, 11, 12);
-      // Red pin dot
       note.fillStyle(0xef4444, 1);
       note.fillCircle(-9 + i * 11, -9 + (i % 2) * 5, 1.5);
       board.add(note);
     }
 
-    // Subtle wiggle if couple has sticky notes!
     if (this.notes.length > 0) {
       this.tweens.add({
         targets: board,
@@ -940,8 +1178,11 @@ export class IsometricScene extends Phaser.Scene {
 
     board.setSize(48, 36);
     board.setInteractive({ useHandCursor: true });
+    board.on("pointerover", () => this.showHoverPill(wallIso.x + 18, wallIso.y - 122, "💌"));
+    board.on("pointerout", () => this.hideHoverPill());
     board.on("pointerdown", () => {
       this.playSquashAndStretch(board);
+      soundEngine.playPop();
       this.callbacks?.onInteractNotes?.();
     });
 
@@ -956,39 +1197,72 @@ export class IsometricScene extends Phaser.Scene {
 
     if (!key || !this.textures.exists(key)) return;
 
-    const img = this.add.image(iso.x, iso.y + 18, key);
-    img.setOrigin(0.5, 0.82);
-
     const isRug = key.startsWith("rug_");
     const isSmallProp = key.startsWith("lamp_") || key.startsWith("plant_") || key.startsWith("painting_");
     const isStairs = key.startsWith("stairs_");
     const targetW = isRug ? 150 : isStairs ? 155 : isSmallProp ? 78 : 138;
 
+    // Soft Drop Shadow anchored underneath every non-rug furniture piece
+    if (!isRug) {
+      const dropShadow = this.add.graphics().setDepth(gx + gy + 8);
+      dropShadow.fillStyle(0x000000, 0.25);
+      dropShadow.fillEllipse(iso.x, iso.y + 8, targetW * 0.78, targetW * 0.3);
+      this.worldLayer.add(dropShadow);
+    }
+
+    const img = this.add.image(iso.x, iso.y + 18, key);
+    img.setOrigin(0.5, 0.82);
     img.setScale(targetW / img.width);
     img.setDepth(isRug ? 1.5 : gx + gy + 10);
 
-    // Warm Lamp Glow OR Cyan PC Monitor Glow in Sunset/Night
+    // Night & Sunset Glows
     if (key.includes("lamp")) {
       const halo = this.add
-        .circle(iso.x, iso.y - 36, 56, 0xfef08a, this.timeOfDay === "night" ? 0.32 : 0.14)
+        .circle(iso.x, iso.y - 36, 60, 0xfef08a, this.timeOfDay === "night" ? 0.35 : 0.14)
         .setDepth(gx + gy + 9);
       this.worldLayer.add(halo);
     } else if (key.includes("desk")) {
       const pcGlow = this.add
-        .circle(iso.x, iso.y - 26, 44, 0x38bdf8, this.timeOfDay === "night" ? 0.28 : 0.12)
+        .circle(iso.x, iso.y - 26, 48, 0x38bdf8, this.timeOfDay === "night" ? 0.32 : 0.14)
         .setDepth(gx + gy + 9);
+      this.tweens.add({
+        targets: pcGlow,
+        alpha: { from: this.timeOfDay === "night" ? 0.22 : 0.1, to: this.timeOfDay === "night" ? 0.42 : 0.2 },
+        duration: 1600,
+        yoyo: true,
+        repeat: -1,
+      });
       this.worldLayer.add(pcGlow);
     } else if (key.includes("bed") && this.timeOfDay === "night") {
-      const bedsideGlow = this.add.circle(iso.x - 32, iso.y - 28, 45, 0xfbbf24, 0.2).setDepth(gx + gy + 9);
+      const bedsideGlow = this.add.circle(iso.x - 32, iso.y - 28, 48, 0xfbbf24, 0.22).setDepth(gx + gy + 9);
       this.worldLayer.add(bedsideGlow);
     }
 
+    // Interactive Hover Highlight + Mini Floating Icon Pill
+    const hoverIcon = key.includes("desk")
+      ? "💻"
+      : key.includes("sofa")
+      ? "☕"
+      : key.includes("bed")
+      ? "🌙"
+      : "🪄";
+
     img.setInteractive({ useHandCursor: true });
+    img.on("pointerover", () => {
+      if (this.placingDecor) return;
+      img.setTint(0xfef3c7);
+      this.showHoverPill(iso.x, iso.y - 54, hoverIcon);
+    });
+    img.on("pointerout", () => {
+      img.clearTint();
+      this.hideHoverPill();
+    });
     img.on("pointerdown", () => {
       if (this.placingDecor) return;
+      this.lastActionTime = this.time.now;
       this.playSquashAndStretch(img);
+      soundEngine.playPop();
 
-      // Diegetic Furniture Interactions!
       if (key.includes("desk")) {
         this.walkPlayerTo(Math.min(9, gx + 0.8), Math.min(9, gy + 0.6), () => {
           this.showEmote("alex", "💻");
@@ -1037,65 +1311,16 @@ export class IsometricScene extends Phaser.Scene {
     this.ghostContainer.setVisible(true);
   }
 
-  // --- HELPER SCENERY & PET ---
-
-  private drawIsometricIslandBase(minX: number, maxX: number, minY: number, maxY: number, withGardenPath: boolean) {
-    const g = this.add.graphics().setDepth(0);
-
-    const leftC = this.toIso(minX, maxY + 1);
-    const bottomC = this.toIso(maxX + 1, maxY + 1);
-    const rightC = this.toIso(maxX + 1, minY);
-    const cliffH = 28;
-
-    g.fillStyle(0x4a3525, 1);
-    g.beginPath();
-    g.moveTo(leftC.x, leftC.y);
-    g.lineTo(bottomC.x, bottomC.y);
-    g.lineTo(bottomC.x, bottomC.y + cliffH);
-    g.lineTo(leftC.x, leftC.y + cliffH);
-    g.closePath();
-    g.fillPath();
-
-    g.fillStyle(0x6b4c35, 1);
-    g.beginPath();
-    g.moveTo(bottomC.x, bottomC.y);
-    g.lineTo(rightC.x, rightC.y);
-    g.lineTo(rightC.x, rightC.y + cliffH);
-    g.lineTo(bottomC.x, bottomC.y + cliffH);
-    g.closePath();
-    g.fillPath();
-
-    for (let x = minX; x <= maxX; x++) {
-      for (let y = minY; y <= maxY; y++) {
-        const iso = this.toIso(x, y);
-        const isChecker = (x + y) % 2 === 0;
-        const grassCol =
-          this.timeOfDay === "night"
-            ? isChecker
-              ? 0x1a4731
-              : 0x153a28
-            : isChecker
-            ? 0x48bb78
-            : 0x38a169;
-        g.fillStyle(grassCol, 0.96);
-        this.fillIsoDiamond(g, iso.x, iso.y, this.tileW + 1, this.tileH + 1);
-
-        if (withGardenPath && x >= 4 && x <= 5 && y >= 7) {
-          g.fillStyle(0xcbd5e0, 0.8);
-          this.fillIsoDiamond(g, iso.x, iso.y + 3, this.tileW * 0.65, this.tileH * 0.65);
-        }
-      }
-    }
-
-    this.worldLayer.add(g);
-  }
+  // --- PET NEST WITH VISUAL HATCHING PROGRESS ---
 
   private drawGardenPetCorner(gx: number, gy: number) {
     const iso = this.toIso(gx, gy);
     const cont = this.add.container(iso.x, iso.y + 8).setDepth(gx + gy + 12);
 
     const g = this.add.graphics();
-    g.fillStyle(0x6d28d9, 0.9);
+    g.fillStyle(0x000000, 0.25);
+    g.fillEllipse(0, 12, 54, 24);
+    g.fillStyle(0x6d28d9, 0.92);
     g.fillEllipse(0, 8, 48, 22);
     g.fillStyle(0xa78bfa, 0.85);
     g.fillEllipse(0, 6, 38, 16);
@@ -1115,15 +1340,85 @@ export class IsometricScene extends Phaser.Scene {
       ease: "Sine.easeInOut",
     });
 
-    cont.setSize(56, 46);
+    // Visual Hatching Progress Bar right above nest
+    const goal = isEgg ? 7 : 21;
+    const prog = this.pet?.streakProgress ?? 0;
+    const pct = Math.min(1, prog / goal);
+    const barG = this.add.graphics();
+    barG.fillStyle(0x0f172a, 0.85);
+    barG.fillRoundedRect(-20, -34, 40, 6, 3);
+    barG.fillStyle(0xf472b6, 1);
+    barG.fillRoundedRect(-19, -33, Math.max(4, Math.round(38 * pct)), 4, 2);
+
+    cont.setSize(56, 52);
     cont.setInteractive({ useHandCursor: true });
+    cont.on("pointerover", () => this.showHoverPill(iso.x, iso.y - 38, `${prog}/${goal}d`));
+    cont.on("pointerout", () => this.hideHoverPill());
     cont.on("pointerdown", () => {
-      this.playSquashAndStretch(emojiIcon);
+      soundEngine.playEggTap();
+      // Wobble Egg Shake Animation
+      this.tweens.add({
+        targets: emojiIcon,
+        angle: { from: -14, to: 14 },
+        duration: 85,
+        yoyo: true,
+        repeat: 3,
+        onComplete: () => emojiIcon.setAngle(0),
+      });
       this.callbacks?.onInteractPet?.();
     });
 
-    cont.add(emojiIcon);
+    cont.add([emojiIcon, barG]);
     this.worldLayer.add(cont);
+  }
+
+  // --- FLOATING UI HELPERS ---
+
+  private createHoverIconPill(): Phaser.GameObjects.Container {
+    const c = this.add.container(0, 0).setDepth(350);
+    const bg = this.add.graphics();
+    bg.fillStyle(0x0f172a, 0.9);
+    bg.lineStyle(1.5, 0xfbbf24, 0.9);
+    bg.fillRoundedRect(-18, -13, 36, 26, 13);
+    bg.strokeRoundedRect(-18, -13, 36, 26, 13);
+    const txt = this.add.text(0, 0, "✨", { fontSize: "12px", color: "#fef3c7", fontStyle: "bold" }).setOrigin(0.5);
+    c.add([bg, txt]);
+    return c;
+  }
+
+  private showHoverPill(x: number, y: number, label: string) {
+    if (!this.hoverIconPill) return;
+    const txt = this.hoverIconPill.list[1] as Phaser.GameObjects.Text;
+    txt.setText(label);
+    this.hoverIconPill.setPosition(x, y).setVisible(true);
+  }
+
+  private hideHoverPill() {
+    this.hoverIconPill?.setVisible(false);
+  }
+
+  private createCoupleHeartButton(): Phaser.GameObjects.Container {
+    const c = this.add.container(0, 0).setDepth(360);
+    const bg = this.add.circle(0, 0, 17, 0xf43f5e, 0.95);
+    bg.setStrokeStyle(2, 0xfef2f2, 1);
+    const icon = this.add.text(0, 0, "💖", { fontSize: "16px" }).setOrigin(0.5);
+    c.add([bg, icon]);
+
+    this.tweens.add({
+      targets: c,
+      scale: { from: 0.95, to: 1.12 },
+      duration: 650,
+      yoyo: true,
+      repeat: -1,
+    });
+
+    c.setSize(36, 36);
+    c.setInteractive({ useHandCursor: true });
+    c.on("pointerdown", () => {
+      this.playCoupleHeartCelebration();
+      this.callbacks?.onCoupleHeart?.();
+    });
+    return c;
   }
 
   // --- SLEEK MINIMALIST CHARACTER ENTITIES ---
@@ -1135,9 +1430,12 @@ export class IsometricScene extends Phaser.Scene {
   ): Phaser.GameObjects.Container {
     const container = this.add.container(0, 0);
 
+    // Soft layered drop shadow
     const shadow = this.add.graphics();
-    shadow.fillStyle(0x000000, 0.35);
-    shadow.fillEllipse(0, 4, 34, 13);
+    shadow.fillStyle(0x000000, 0.16);
+    shadow.fillEllipse(0, 4, 40, 16);
+    shadow.fillStyle(0x000000, 0.28);
+    shadow.fillEllipse(0, 4, 30, 11);
     container.add(shadow);
 
     const textureKey = `${id}_${outfitKey}`;
@@ -1159,13 +1457,14 @@ export class IsometricScene extends Phaser.Scene {
 
     sprite.setInteractive({ useHandCursor: true });
     sprite.on("pointerdown", () => {
+      this.lastActionTime = this.time.now;
       this.playSquashAndStretch(sprite);
+      soundEngine.playPop();
       this.showEmote(id, id === "alex" ? "💙" : "💖");
     });
 
     container.add(sprite);
 
-    // Lightweight sleek text name with soft shadow (no bulky dark box)
     const nameTxt = this.add.text(0, -112, displayName, {
       fontSize: "11px",
       fontFamily: "system-ui, -apple-system, sans-serif",
@@ -1195,7 +1494,7 @@ export class IsometricScene extends Phaser.Scene {
     }
   }
 
-  // --- UPDATE LOOP ---
+  // --- UPDATE LOOP (WALK + COUPLE HEART + AUTONOMOUS IDLE) ---
 
   override update() {
     if (!this.isReady) return;
@@ -1223,6 +1522,7 @@ export class IsometricScene extends Phaser.Scene {
     }
 
     if (moved) {
+      this.lastActionTime = this.time.now;
       this.walkStep += 0.25;
       const bounce = Math.abs(Math.sin(this.walkStep)) * -4;
 
@@ -1237,6 +1537,7 @@ export class IsometricScene extends Phaser.Scene {
       this.player1.setPosition(iso.x, iso.y + bounce);
       this.player1.setDepth(nextX + nextY + 30);
       this.spawnFootstepDust(iso.x, iso.y + 4);
+      soundEngine.playFootstep();
 
       const screenDx = dx - dy;
       const sprite = this.player1.list[1] as Phaser.GameObjects.Sprite;
@@ -1256,6 +1557,37 @@ export class IsometricScene extends Phaser.Scene {
       this.player2.setPosition(this.p2Screen.x, this.p2Screen.y);
       this.player2.setDepth(this.p2TargetGrid.x + this.p2TargetGrid.y + 30);
     }
+
+    // Couple Interaction Heart Button (< 80px distance)
+    if (this.player1 && this.player2 && this.coupleHeartBtn) {
+      const distPx = Phaser.Math.Distance.Between(
+        this.player1.x,
+        this.player1.y,
+        this.player2.x,
+        this.player2.y
+      );
+      if (distPx < 80) {
+        this.coupleHeartBtn.setPosition(
+          (this.player1.x + this.player2.x) / 2,
+          (this.player1.y + this.player2.y) / 2 - 72
+        );
+        this.coupleHeartBtn.setVisible(true);
+      } else {
+        this.coupleHeartBtn.setVisible(false);
+      }
+    }
+
+    // Autonomous Idle Behavior after 10 seconds of inactivity
+    const now = this.time.now;
+    if (!moved && now - this.lastActionTime > 10000 && now - this.lastIdleActionTime > 5500) {
+      this.lastIdleActionTime = now;
+      const sprite = this.player1?.list[1] as Phaser.GameObjects.Sprite;
+      if (sprite && sprite.setFlipX) {
+        sprite.setFlipX(!sprite.flipX);
+      }
+      const idleEmotes = ["💭", "🎵", "✨", "🌿"];
+      this.showEmote("alex", idleEmotes[Math.floor(Math.random() * idleEmotes.length)]);
+    }
   }
 
   // --- PROXIMITY TOOLTIP ---
@@ -1265,10 +1597,10 @@ export class IsometricScene extends Phaser.Scene {
     const bg = this.add.graphics();
     bg.fillStyle(0x0f172a, 0.9);
     bg.lineStyle(1.5, 0xec4899, 0.9);
-    bg.fillRoundedRect(-44, -13, 88, 26, 13);
-    bg.strokeRoundedRect(-44, -13, 88, 26, 13);
+    bg.fillRoundedRect(-38, -13, 76, 26, 13);
+    bg.strokeRoundedRect(-38, -13, 76, 26, 13);
 
-    const txt = this.add.text(0, 0, "[E] Mở", {
+    const txt = this.add.text(0, 0, "[E]", {
       fontSize: "10.5px",
       color: "#fbcfe8",
       fontStyle: "bold",
@@ -1285,9 +1617,9 @@ export class IsometricScene extends Phaser.Scene {
       const distPet = Phaser.Math.Distance.Between(gx, gy, 1.2, 8.0);
       const distCar = Phaser.Math.Distance.Between(gx, gy, 8.8, 6.2);
       if (distPet < 1.8) {
-        this.showProximity("PET", "[E] Cho ăn", 1.2, 8.0);
+        this.showProximity("PET", "[E] 🥚", 1.2, 8.0);
       } else if (distCar < 2.2) {
-        this.showProximity("CAR", "[E] Vi vu", 8.8, 6.2);
+        this.showProximity("CAR", "[E] 🚗", 8.8, 6.2);
       } else {
         this.currentProximity = null;
         this.proximityTooltip.setVisible(false);
@@ -1304,9 +1636,9 @@ export class IsometricScene extends Phaser.Scene {
     const distPet = Phaser.Math.Distance.Between(gx, gy, 8.2, 8.2);
 
     if (distDesk < 1.8) {
-      this.showProximity("DESK", "[E] Tri Thức", deskX, deskY);
+      this.showProximity("DESK", "[E] 💻", deskX, deskY);
     } else if (distPet < 1.8) {
-      this.showProximity("PET", "[E] Cho ăn", 8.2, 8.2);
+      this.showProximity("PET", "[E] 🥚", 8.2, 8.2);
     } else {
       this.currentProximity = null;
       this.proximityTooltip.setVisible(false);
@@ -1328,7 +1660,7 @@ export class IsometricScene extends Phaser.Scene {
     else if (this.currentProximity === "CAR") this.callbacks?.onInteractCar?.();
   }
 
-  // --- WEBSOCKET REALTIME SYNC & BOUNCY EMOTES ---
+  // --- WEBSOCKET REALTIME SYNC & EMOTES ---
 
   public updatePartnerPosition(data: PositionSync) {
     this.p2TargetGrid = { x: data.x, y: data.y };
@@ -1365,6 +1697,11 @@ export class IsometricScene extends Phaser.Scene {
   }
 
   public showSpeechBubble(chat: ChatMessage) {
+    if (chat.emoji === "💕" && !chat.message) {
+      this.playCoupleHeartCelebration();
+      return;
+    }
+
     if (!chat.message && chat.emoji) {
       this.showEmote(chat.username, chat.emoji);
       return;
