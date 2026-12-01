@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { X, Target, StickyNote, BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
 import { QuestPanel } from "./QuestPanel";
 import { StickyNoteBoard } from "./StickyNoteBoard";
@@ -46,6 +46,10 @@ export function RightHudDrawer({
 }: RightHudDrawerProps) {
   const [activeTab, setActiveTab] = useState<"quests" | "notes" | "learnings">(initialTab);
   const [learningContent, setLearningContent] = useState("");
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   const pendingQuestsCount = quests.filter((q) => q.status === "PENDING").length;
 

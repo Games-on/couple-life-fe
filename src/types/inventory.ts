@@ -26,6 +26,12 @@ export interface PurchaseItemRequest {
   userId?: number;
 }
 
+export interface EquipItemRequest {
+  coupleId: number;
+  inventoryId: number;
+  userId?: number;
+}
+
 export interface PlaceDecorRequest {
   slotCode?: string;
   gridX?: number;

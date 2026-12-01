@@ -3,6 +3,7 @@ export interface CoupleResponse {
   roomName: string;
   coupleGold: number;
   houseLevel: number;
+  activeHouseItemId: number | null;
   activeCarId: number | null;
   streakDays: number;
 }

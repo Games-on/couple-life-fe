@@ -1,13 +1,32 @@
 "use client";
 
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useRef, useCallback, useMemo } from "react";
+import {
+  Home as HomeIcon,
+  Sofa,
+  Sun,
+  Sunset,
+  Moon,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
+  X,
+  MapPin,
+} from "lucide-react";
 import { HeaderBar } from "@/components/ui/HeaderBar";
 import { GameContainer } from "@/components/game/GameContainer";
 import { PhaserCanvasHandle } from "@/components/game/PhaserCanvas";
+import {
+  WorldViewMode,
+  TimeOfDay,
+  mapOutfitAssetToCharacterKey,
+} from "@/types/game";
 import { RightHudDrawer } from "@/components/ui/RightHudDrawer";
 import { ChatBubbleInput } from "@/components/ui/ChatBubbleInput";
 import { PetCard } from "@/components/ui/PetCard";
 import { ShopModal } from "@/components/ui/ShopModal";
+import { InventoryModal } from "@/components/ui/InventoryModal";
+import { CharacterStatsModal } from "@/components/ui/CharacterStatsModal";
 import { DepositModal } from "@/components/ui/DepositModal";
 import { CreateQuestModal } from "@/components/ui/CreateQuestModal";
 
@@ -24,7 +43,11 @@ import { dailyLearningService } from "@/services/dailyLearningService";
 import { CoupleResponse } from "@/types/couple";
 import { UserResponse } from "@/types/user";
 import { QuestResponse, CreateQuestRequest } from "@/types/quest";
-import { ItemResponse, PurchaseItemRequest } from "@/types/inventory";
+import {
+  ItemResponse,
+  CoupleInventoryResponse,
+  PurchaseItemRequest,
+} from "@/types/inventory";
 import { PetResponse } from "@/types/pet";
 import { DailyLearningResponse, CreateDailyLearningRequest } from "@/types/journal";
 import {
@@ -39,18 +62,19 @@ export default function Home() {
 
   // Core Data States
   const [couple, setCouple] = useState<CoupleResponse | null>(null);
-  const [currentUser, setCurrentUser] = useState<UserResponse | null>(null);
-  const [partnerUser, setPartnerUser] = useState<UserResponse | null>(null);
+  const [users, setUsers] = useState<UserResponse[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<number>(1);
   const [quests, setQuests] = useState<QuestResponse[]>([]);
   const [shopItems, setShopItems] = useState<ItemResponse[]>([]);
+  const [inventory, setInventory] = useState<CoupleInventoryResponse[]>([]);
   const [notes, setNotes] = useState<StickyNoteResponse[]>([]);
   const [pet, setPet] = useState<PetResponse | null>(null);
   const [learnings, setLearnings] = useState<DailyLearningResponse[]>([]);
 
-  // Visual Progression & Atmosphere States
-  const [houseLevel, setHouseLevel] = useState<number>(4); // Default to Tier 4 (Mansion) for stunning visual experience
-  const [timeOfDay, setTimeOfDay] = useState<"day" | "sunset" | "night">("sunset");
-  const [activeOutfit, setActiveOutfit] = useState<string>("cozy");
+  // World & Camera States
+  const [viewMode, setViewMode] = useState<WorldViewMode>("exterior");
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>("sunset");
+  const [placingDecor, setPlacingDecor] = useState<CoupleInventoryResponse | null>(null);
 
   // UI Drawer & Modal States
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -58,14 +82,68 @@ export default function Home() {
   const [questLoading, setQuestLoading] = useState(true);
   const [questError, setQuestError] = useState<string | null>(null);
   const [isShopOpen, setIsShopOpen] = useState(false);
+  const [isInventoryOpen, setIsInventoryOpen] = useState(false);
+  const [isStatsOpen, setIsStatsOpen] = useState(false);
   const [isDepositOpen, setIsDepositOpen] = useState(false);
   const [isCreateQuestOpen, setIsCreateQuestOpen] = useState(false);
   const [notification, setNotification] = useState<string | null>(null);
 
-  const showNotification = (msg: string) => {
+  const showNotification = useCallback((msg: string) => {
     setNotification(msg);
     setTimeout(() => setNotification(null), 4000);
-  };
+  }, []);
+
+  const currentUser = useMemo(
+    () => users.find((u) => u.id === currentUserId) || users[0] || null,
+    [users, currentUserId]
+  );
+
+  const partnerUser = useMemo(
+    () => users.find((u) => u.id !== currentUser?.id) || null,
+    [users, currentUser]
+  );
+
+  // Resolve real PNG asset URLs from BE data
+  const houseAssetUrl = useMemo(() => {
+    if (couple?.activeHouseItemId) {
+      const match = shopItems.find((i) => i.id === couple.activeHouseItemId);
+      if (match) return match.assetUrl;
+    }
+    const lvl = couple?.houseLevel || 1;
+    if (lvl >= 4) return "/assets/houses/house_lv4_mansion_classic.png";
+    if (lvl === 3) return "/assets/houses/house_lv3_eco_villa_modern.png";
+    if (lvl === 2) return "/assets/houses/house_lv2_suburban_garden.png";
+    return "/assets/houses/house_lv1_cottage_cozy.png";
+  }, [couple, shopItems]);
+
+  const carAssetUrl = useMemo(() => {
+    if (!couple?.activeCarId) return null;
+    const match = shopItems.find((i) => i.id === couple.activeCarId);
+    return match ? match.assetUrl : null;
+  }, [couple, shopItems]);
+
+  const p1OutfitKey = useMemo(() => {
+    const alex = users.find((u) => u.username.toLowerCase() === "alex") || users[0];
+    const item = shopItems.find((i) => i.id === alex?.equippedOutfitId);
+    return mapOutfitAssetToCharacterKey(item?.assetUrl);
+  }, [users, shopItems]);
+
+  const p2OutfitKey = useMemo(() => {
+    const sam = users.find((u) => u.username.toLowerCase() === "sam") || users[1];
+    const item = shopItems.find((i) => i.id === sam?.equippedOutfitId);
+    return mapOutfitAssetToCharacterKey(item?.assetUrl);
+  }, [users, shopItems]);
+
+  const placedDecor = useMemo(
+    () =>
+      inventory.filter(
+        (inv) =>
+          inv.item.type === "DECOR" &&
+          inv.gridX !== null &&
+          inv.gridY !== null
+      ),
+    [inventory]
+  );
 
   // WebSocket handlers
   const handlePartnerMovement = useCallback((data: PositionSync) => {
@@ -78,7 +156,7 @@ export default function Home() {
 
   const roomId = couple ? String(couple.id) : "1";
   const userId = currentUser ? currentUser.id : 1;
-  const username = currentUser ? currentUser.username : "Alex";
+  const username = currentUser ? currentUser.username : "alex";
 
   const { isConnected, sendMovement, sendChat } = useRoomSocket({
     roomId,
@@ -96,78 +174,37 @@ export default function Home() {
 
       const coupleData = await coupleService.getByRoomName("our-home");
       setCouple(coupleData);
-      if (coupleData.houseLevel && coupleData.houseLevel > 1) {
-        setHouseLevel(coupleData.houseLevel);
-      }
 
-      const usersData = await userService.getByCoupleId(coupleData.id);
-      if (usersData.length > 0) {
-        setCurrentUser(usersData[0]);
-        setPartnerUser(usersData[1] || null);
-      }
+      const [
+        usersData,
+        questsData,
+        itemsData,
+        inventoryData,
+        notesData,
+        petData,
+        learningsData,
+      ] = await Promise.all([
+        userService.getByCoupleId(coupleData.id),
+        questService.getByCoupleId(coupleData.id),
+        inventoryService.getItems(),
+        inventoryService.getCoupleInventory(coupleData.id),
+        stickyNoteService.getByCoupleId(coupleData.id),
+        petService.getPet(coupleData.id),
+        dailyLearningService.getByCoupleId(coupleData.id),
+      ]);
 
-      const questsData = await questService.getByCoupleId(coupleData.id);
+      setUsers(usersData);
       setQuests(questsData);
-
-      const itemsData = await inventoryService.getItems();
       setShopItems(itemsData);
-
-      const notesData = await stickyNoteService.getByCoupleId(coupleData.id);
+      setInventory(inventoryData);
       setNotes(notesData);
-
-      const petData = await petService.getPet(coupleData.id);
       setPet(petData);
-
-      const learningsData = await dailyLearningService.getByCoupleId(coupleData.id);
       setLearnings(learningsData);
     } catch (err) {
       console.error("Failed to load initial data", err);
-      setQuestError("Không thể kết nối đến máy chủ Backend (Spring Boot). Đang chạy chế độ dữ liệu mẫu.");
-
-      // Offline fallback
-      setCouple({
-        id: 1,
-        roomName: "our-home",
-        coupleGold: 250,
-        houseLevel: 4,
-        activeCarId: null,
-        streakDays: 4,
-      });
-      setCurrentUser({
-        id: 1,
-        coupleId: 1,
-        username: "Alex",
-        role: "ROLE_PLAYER",
-        personalGold: 150,
-        level: 1,
-        strExp: 60,
-        intExp: 80,
-        weaExp: 40,
-        chaExp: 30,
-        equippedOutfitId: null,
-      });
-      setPartnerUser({
-        id: 2,
-        coupleId: 1,
-        username: "Sam",
-        role: "ROLE_PLAYER",
-        personalGold: 120,
-        level: 1,
-        strExp: 40,
-        intExp: 90,
-        weaExp: 70,
-        chaExp: 50,
-        equippedOutfitId: null,
-      });
-      setShopItems([
-        { id: 1, name: "Nhà Cấp 1: Tổ ấm gỗ khởi đầu", type: "HOUSE", price: 0, assetUrl: "/assets/houses/house_level1.svg", description: "Tổ ấm gỗ mộc mạc" },
-        { id: 2, name: "Nhà Cấp 2: Mở rộng sân vườn & Lối đỗ xe", type: "HOUSE", price: 1000, assetUrl: "/assets/houses/house_level2.svg", description: "Sân cỏ và lối đậu xe" },
-        { id: 3, name: "Nhà Cấp 3: Biệt thự 2 tầng hiện đại", type: "HOUSE", price: 5000, assetUrl: "/assets/houses/house_level3.svg", description: "Biệt thự có hồ bơi mini" },
-        { id: 4, name: "Nhà Cấp 4: Dinh thự 3 tầng hồ bơi & Gara đôi", type: "HOUSE", price: 20000, assetUrl: "/assets/houses/mansion_level4.jpg", description: "Dinh thự sang trọng với hồ bơi vô cực" },
-        { id: 5, name: "Hatchback Đỏ đô thị", type: "CAR", price: 500, assetUrl: "/assets/vehicles/car_hatchback_red.svg", description: "Xe nhỏ gọn năng động" },
-        { id: 6, name: "SUV Xanh gia đình", type: "CAR", price: 2500, assetUrl: "/assets/vehicles/car_suv_blue.svg", description: "Dòng xe gầm cao bền bỉ" },
-        { id: 7, name: "Siêu xe Vàng thể thao", type: "CAR", price: 50000, assetUrl: "/assets/vehicles/car_supercar.svg", description: "Biểu tượng đỉnh cao tài chính" },
-      ]);
+      setQuestError(
+        "Không thể kết nối đến máy chủ Backend (Spring Boot). Vui lòng kiểm tra server port 8080."
+      );
     } finally {
       setQuestLoading(false);
     }
@@ -176,6 +213,31 @@ export default function Home() {
   useEffect(() => {
     loadInitialData();
   }, [loadInitialData]);
+
+  // Escape key cancels Decor Placement mode or closes open modals
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (placingDecor) {
+        setPlacingDecor(null);
+        showNotification("Đã thoát chế độ bài trí nội thất.");
+      } else if (isShopOpen) setIsShopOpen(false);
+      else if (isInventoryOpen) setIsInventoryOpen(false);
+      else if (isStatsOpen) setIsStatsOpen(false);
+      else if (isDepositOpen) setIsDepositOpen(false);
+      else if (isCreateQuestOpen) setIsCreateQuestOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    placingDecor,
+    isShopOpen,
+    isInventoryOpen,
+    isStatsOpen,
+    isDepositOpen,
+    isCreateQuestOpen,
+    showNotification,
+  ]);
 
   // Movement Broadcast
   const handleLocalMove = useCallback(
@@ -204,8 +266,11 @@ export default function Home() {
   const handleCompleteQuest = async (questId: number) => {
     if (!currentUser) return;
     try {
-      await questService.completeQuest(questId);
-      showNotification("🎉 Chúc mừng! Bạn đã hoàn thành nhiệm vụ và nhận thưởng EXP + Vàng!");
+      const res = await questService.completeQuest(questId);
+      const bonusMsg = res.coOpBonusAwarded
+        ? " (+20% Co-op Streak Bonus vào Quỹ Chung & Tiến hóa Thú Cưng!)"
+        : "";
+      showNotification(`🎉 Hoàn thành nhiệm vụ! +EXP & +Vàng${bonusMsg}`);
       loadInitialData();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Thao tác thất bại";
@@ -255,7 +320,7 @@ export default function Home() {
     try {
       const updatedPet = await petService.feedPet({ coupleId: couple.id, amount: 20 });
       setPet(updatedPet);
-      showNotification("🥩 Bạn đã cho Bé Rồng ăn no nê! Bé đang rất vui vẻ!");
+      showNotification("🥩 Bạn đã cho Bé Rồng ăn no nê! Độ no tăng lên!");
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Không thể cho thú cưng ăn";
       showNotification(`❌ ${message}`);
@@ -274,17 +339,87 @@ export default function Home() {
     }
   };
 
-  // Purchase item
+  // Purchase Item
   const handlePurchase = async (dto: PurchaseItemRequest) => {
     try {
-      await inventoryService.purchaseItem(dto);
+      const purchased = await inventoryService.purchaseItem(dto);
       setIsShopOpen(false);
-      showNotification("🛍️ Mua thành công! Tài sản mới đã được bài trí vào tổ ấm!");
-      loadInitialData();
+      showNotification(`🛍️ Sở hữu thành công "${purchased.item.name}"!`);
+      await loadInitialData();
+      if (purchased.item.type === "DECOR") {
+        setViewMode("interior");
+        setPlacingDecor(purchased);
+        showNotification(`✨ Click lên ô sàn gỗ để đặt "${purchased.item.name}"!`);
+      }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Giao dịch thất bại";
       showNotification(`❌ ${message}`);
     }
+  };
+
+  // Equip Owned Item (House, Car, Outfit)
+  const handleEquipItem = async (inventoryId: number) => {
+    if (!couple || !currentUser) return;
+    try {
+      const equipped = await inventoryService.equipItem({
+        coupleId: couple.id,
+        inventoryId,
+        userId: currentUser.id,
+      });
+      showNotification(`✨ Đã trang bị "${equipped.item.name}"!`);
+      if (equipped.item.type === "HOUSE" || equipped.item.type === "CAR") {
+        setViewMode("exterior");
+      }
+      loadInitialData();
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Không thể trang bị";
+      showNotification(`❌ ${message}`);
+    }
+  };
+
+  // Start Interactive Decor Placement
+  const handleStartPlaceDecor = (inv: CoupleInventoryResponse) => {
+    setViewMode("interior");
+    setPlacingDecor(inv);
+    showNotification(`✨ Đang đặt "${inv.item.name}": Click vào ô sàn để chọn vị trí!`);
+  };
+
+  const handlePlaceDecorTile = async (
+    inventoryId: number,
+    gridX: number,
+    gridY: number
+  ) => {
+    try {
+      const placed = await inventoryService.placeDecor(inventoryId, {
+        slotCode: `ROOM_${gridX}_${gridY}`,
+        gridX,
+        gridY,
+      });
+      setPlacingDecor(null);
+      showNotification(`🛋️ Đã đặt "${placed.item.name}" tại (${gridX}, ${gridY})!`);
+      loadInitialData();
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Không thể bài trí";
+      showNotification(`❌ ${message}`);
+    }
+  };
+
+  const handleUnplaceDecor = async (inventoryId: number) => {
+    try {
+      await inventoryService.unplaceDecor(inventoryId);
+      showNotification("📦 Đã cất đồ nội thất về kho.");
+      loadInitialData();
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Thao tác thất bại";
+      showNotification(`❌ ${message}`);
+    }
+  };
+
+  const handleSelectPlacedDecor = (inv: CoupleInventoryResponse) => {
+    setPlacingDecor(inv);
+    showNotification(
+      `🪄 Đang di chuyển "${inv.item.name}". Click vào ô mới hoặc nhấn Esc để hủy!`
+    );
   };
 
   // Deposit to Couple Fund
@@ -296,7 +431,7 @@ export default function Home() {
         amount,
       });
       setIsDepositOpen(false);
-      showNotification(`💰 Đã chuyển ${amount.toLocaleString()} G vào Quỹ chung của hai bạn!`);
+      showNotification(`💰 Đã chuyển ${amount.toLocaleString()} G vào Quỹ chung!`);
       loadInitialData();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Nạp quỹ thất bại";
@@ -304,93 +439,149 @@ export default function Home() {
     }
   };
 
-  // Hotspot interaction handlers
-  const handleInteractDesk = () => {
+  // Interactive Scene Hotspot Handlers
+  const handleInteractDesk = useCallback(() => {
     setDrawerTab("notes");
     setIsDrawerOpen(true);
-    showNotification("📝 Bạn đang ở Bàn Học: Đang mở Giấy Nhắn & Sổ Tri Thức!");
-  };
+    showNotification("💻 Bàn Dev: Đang mở Giấy Nhắn & Sổ Tri Thức!");
+  }, [showNotification]);
 
-  const handleInteractPet = () => {
-    handleFeedPet();
-  };
-
-  const handleInteractGym = () => {
+  const handleInteractGym = useCallback(() => {
     setDrawerTab("quests");
     setIsDrawerOpen(true);
-    showNotification("💪 Khu vực Thể Chất: Hãy hoàn thành nhiệm vụ rèn luyện hôm nay!");
-  };
+  }, []);
 
-  const handleInteractFountain = () => {
-    showNotification("⛲ Đài Phun Nước Ước Nguyện: Chúc tình yêu của hai bạn luôn ngập tràn hạnh phúc!");
-  };
+  const handleInteractGarage = useCallback(() => {
+    setIsInventoryOpen(true);
+    showNotification("🏎️ Mở Kho Đồ & Gara để đổi xe hoặc mua xe mới!");
+  }, [showNotification]);
 
-  const handleInteractPool = () => {
-    showNotification("🏊 Hồ Bơi Vô Cực: Làn nước trong vắt và ánh nắng lung linh cho buổi chiều thư thái!");
-  };
-
-  const handleInteractGarage = () => {
-    setIsShopOpen(true);
-    showNotification("🏎️ Gara Xe Đôi: Mở Cửa Hàng để nâng cấp và ngắm nhìn bộ sưu tập xe!");
-  };
+  const handleEnterInterior = useCallback(() => {
+    setViewMode("interior");
+    showNotification("🛋️ Đã bước vào bên trong Tổ Ấm! Có thể bài trí nội thất tại đây.");
+  }, [showNotification]);
 
   return (
-    <div className="w-screen h-screen overflow-hidden flex flex-col bg-[#0f0c1b] text-slate-100 font-sans select-none relative">
+    <div className="w-screen h-screen overflow-hidden flex flex-col bg-[#0b1026] text-slate-100 font-sans select-none relative">
       {/* Toast Notification */}
       {notification && (
-        <div className="absolute top-20 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-pink-600/95 to-purple-600/95 text-white font-semibold text-xs shadow-2xl backdrop-blur-md border border-white/20 animate-bounce">
+        <div className="absolute top-20 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-pink-600/95 to-purple-600/95 text-white font-semibold text-xs shadow-2xl backdrop-blur-md border border-white/25 animate-bounce">
           {notification}
         </div>
       )}
 
-      {/* Top Glassmorphic Navigation Header Bar */}
+      {/* Top Glassmorphic Header */}
       <HeaderBar
         couple={couple}
         currentUser={currentUser}
         partnerUser={partnerUser}
         onSwitchUser={(user) => {
-          setPartnerUser(currentUser);
-          setCurrentUser(user);
-          showNotification(`Đã chuyển sang điều khiển: ${user.username}`);
+          setCurrentUserId(user.id);
+          showNotification(`Đã chuyển điều khiển sang: ${user.username}`);
         }}
         onOpenShop={() => setIsShopOpen(true)}
+        onOpenInventory={() => setIsInventoryOpen(true)}
+        onOpenStats={() => setIsStatsOpen(true)}
         onOpenDeposit={() => setIsDepositOpen(true)}
         isWsConnected={isConnected}
-        houseLevel={houseLevel}
-        onSelectHouseLevel={(lvl) => {
-          setHouseLevel(lvl);
-          phaserRef.current?.setHouseLevel(lvl);
-          showNotification(`Đã chuyển sang không gian: Cấp ${lvl}`);
-        }}
-        timeOfDay={timeOfDay}
-        onSelectTimeOfDay={(t) => {
-          setTimeOfDay(t);
-          phaserRef.current?.setTimeOfDay(t);
-        }}
-        currentOutfit={activeOutfit}
-        onSelectOutfit={(outfit) => {
-          setActiveOutfit(outfit);
-          phaserRef.current?.setOutfits(outfit, outfit);
-          showNotification(`Đã đổi trang phục: ${outfit.toUpperCase()}`);
-        }}
       />
 
-      {/* Hero Canvas Area (Full Viewport Stage) */}
+      {/* Fullscreen Interactive World Stage */}
       <div className="flex-1 w-full h-full relative overflow-hidden">
         <GameContainer
-          ref={phaserRef}
-          houseLevel={houseLevel}
-          p1Outfit={activeOutfit}
-          p2Outfit={activeOutfit}
+          canvasRef={phaserRef}
+          viewMode={viewMode}
           timeOfDay={timeOfDay}
+          houseAssetUrl={houseAssetUrl}
+          houseLevel={couple?.houseLevel || 1}
+          carAssetUrl={carAssetUrl}
+          p1OutfitKey={p1OutfitKey}
+          p2OutfitKey={p2OutfitKey}
+          placedDecor={placedDecor}
+          pet={pet}
+          placingDecor={placingDecor}
           onLocalMove={handleLocalMove}
           onInteractDesk={handleInteractDesk}
-          onInteractPet={handleInteractPet}
+          onInteractPet={handleFeedPet}
           onInteractGym={handleInteractGym}
-          onInteractFountain={handleInteractFountain}
-          onInteractPool={handleInteractPool}
           onInteractGarage={handleInteractGarage}
+          onEnterInterior={handleEnterInterior}
+          onPlaceDecorTile={handlePlaceDecorTile}
+          onSelectPlacedDecor={handleSelectPlacedDecor}
         />
+
+        {/* Top-Left Floating World View & Atmosphere Switcher */}
+        <div className="absolute top-4 left-4 z-30 flex flex-wrap items-center gap-2">
+          {/* Exterior vs Interior Switcher */}
+          <div className="flex items-center p-1 rounded-2xl bg-[#100d1f]/85 backdrop-blur-xl border border-white/15 shadow-xl">
+            <button
+              onClick={() => {
+                setPlacingDecor(null);
+                setViewMode("exterior");
+              }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
+                viewMode === "exterior"
+                  ? "bg-gradient-to-r from-pink-500 to-rose-500 text-white shadow"
+                  : "text-slate-300 hover:text-white"
+              }`}
+            >
+              <HomeIcon className="w-3.5 h-3.5" />
+              Sân Vườn & Nhà
+            </button>
+            <button
+              onClick={() => setViewMode("interior")}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
+                viewMode === "interior"
+                  ? "bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white shadow"
+                  : "text-slate-300 hover:text-white"
+              }`}
+            >
+              <Sofa className="w-3.5 h-3.5" />
+              Bên Trong Phòng
+            </button>
+          </div>
+
+          {/* Time of Day Pills */}
+          <div className="flex items-center p-1 rounded-2xl bg-[#100d1f]/85 backdrop-blur-xl border border-white/15 shadow-xl gap-0.5">
+            {[
+              { id: "day" as const, icon: Sun, title: "Ban Ngày" },
+              { id: "sunset" as const, icon: Sunset, title: "Hoàng Hôn" },
+              { id: "night" as const, icon: Moon, title: "Ban Đêm" },
+            ].map((t) => {
+              const Icon = t.icon;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => setTimeOfDay(t.id)}
+                  title={t.title}
+                  className={`p-2 rounded-xl transition ${
+                    timeOfDay === t.id
+                      ? "bg-amber-500/25 text-amber-300 border border-amber-400/40"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Active Decor Placement Mode Banner */}
+        {placingDecor && (
+          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 px-4 py-2 rounded-2xl bg-emerald-950/90 border border-emerald-400/60 backdrop-blur-md shadow-2xl">
+            <MapPin className="w-4 h-4 text-emerald-400 animate-bounce" />
+            <span className="text-xs font-semibold text-emerald-100">
+              Đang đặt: <strong>{placingDecor.item.name}</strong> — Click vào ô sàn gỗ để đặt
+            </span>
+            <button
+              onClick={() => setPlacingDecor(null)}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-rose-500/30 text-xs text-white transition"
+            >
+              <X className="w-3.5 h-3.5" /> Hủy
+            </button>
+          </div>
+        )}
 
         {/* Collapsible Right HUD Drawer */}
         <RightHudDrawer
@@ -411,7 +602,7 @@ export default function Home() {
           onAddLearning={handleAddLearning}
         />
 
-        {/* Bottom Floating Bar */}
+        {/* Bottom Floating Dock */}
         <div className="absolute bottom-5 left-5 right-5 z-20 flex flex-wrap items-center justify-between gap-4 pointer-events-none">
           {/* Bottom-Left: Floating Mini Pet Widget */}
           <div className="pointer-events-auto">
@@ -423,10 +614,35 @@ export default function Home() {
             <ChatBubbleInput onSendMessage={handleLocalChat} />
           </div>
 
-          {/* Bottom-Right: Keyboard Controls Hint */}
-          <div className="pointer-events-auto hidden md:flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-900/80 backdrop-blur-md border border-white/10 text-xs text-slate-300 shadow-xl">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span>Phím Mũi tên / WASD hoặc Click sàn</span>
+          {/* Bottom-Right: Camera Zoom & Controls Hint */}
+          <div className="pointer-events-auto hidden md:flex items-center gap-2">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#100d1f]/85 backdrop-blur-md border border-white/15 shadow-xl">
+              <button
+                onClick={() => phaserRef.current?.adjustZoom(0.15)}
+                className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition"
+                title="Phóng to"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => phaserRef.current?.adjustZoom(-0.15)}
+                className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition"
+                title="Thu nhỏ"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => phaserRef.current?.resetCamera()}
+                className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition"
+                title="Đặt lại góc nhìn"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-[#100d1f]/85 backdrop-blur-md border border-white/15 text-xs text-slate-300 shadow-xl">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span>WASD / Mũi tên / Click sàn</span>
+            </div>
           </div>
         </div>
       </div>
@@ -436,11 +652,32 @@ export default function Home() {
         isOpen={isShopOpen}
         onClose={() => setIsShopOpen(false)}
         items={shopItems}
+        inventory={inventory}
         coupleGold={couple?.coupleGold || 0}
         personalGold={currentUser?.personalGold || 0}
         coupleId={couple?.id || 1}
         userId={currentUser?.id || 1}
         onPurchase={handlePurchase}
+        onOpenInventory={() => setIsInventoryOpen(true)}
+      />
+
+      <InventoryModal
+        isOpen={isInventoryOpen}
+        onClose={() => setIsInventoryOpen(false)}
+        inventory={inventory}
+        couple={couple}
+        currentUser={currentUser}
+        onEquipItem={handleEquipItem}
+        onStartPlaceDecor={handleStartPlaceDecor}
+        onUnplaceDecor={handleUnplaceDecor}
+        onOpenShop={() => setIsShopOpen(true)}
+      />
+
+      <CharacterStatsModal
+        isOpen={isStatsOpen}
+        onClose={() => setIsStatsOpen(false)}
+        users={users}
+        items={shopItems}
       />
 
       <DepositModal

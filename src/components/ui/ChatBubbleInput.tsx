@@ -48,7 +48,7 @@ export function ChatBubbleInput({ onSendMessage }: ChatBubbleInputProps) {
             type="text"
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            placeholder="Nói gì đó hoặc chat bong bóng thoại..."
+            placeholder="Nhắn gửi yêu thương..."
             className="w-full bg-white/5 border border-white/10 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:border-pink-500 transition"
           />
         </div>

@@ -3,6 +3,7 @@ import {
   ItemResponse,
   CoupleInventoryResponse,
   PurchaseItemRequest,
+  EquipItemRequest,
   PlaceDecorRequest,
   ItemType,
 } from "@/types/inventory";
@@ -19,9 +20,18 @@ export const inventoryService = {
       method: "POST",
       body: JSON.stringify(dto),
     }),
+  equipItem: (dto: EquipItemRequest) =>
+    apiRequest<CoupleInventoryResponse>("/api/inventory/equip", {
+      method: "POST",
+      body: JSON.stringify(dto),
+    }),
   placeDecor: (inventoryId: number, dto: PlaceDecorRequest) =>
     apiRequest<CoupleInventoryResponse>(`/api/inventory/${inventoryId}/place`, {
       method: "PUT",
       body: JSON.stringify(dto),
+    }),
+  unplaceDecor: (inventoryId: number) =>
+    apiRequest<CoupleInventoryResponse>(`/api/inventory/${inventoryId}/unplace`, {
+      method: "PUT",
     }),
 };
