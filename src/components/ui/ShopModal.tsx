@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { X, Home, Car, Shirt, Sparkles, Coins, Wallet, CheckCircle2 } from "lucide-react";
+import { useState, useEffect } from "react";
+import { X, Home, Car, Shirt, Sparkles, Coins, Wallet, CheckCircle2, ArrowUpCircle } from "lucide-react";
 import {
   ItemResponse,
   ItemType,
@@ -21,6 +21,8 @@ interface ShopModalProps {
   userId: number;
   onPurchase: (dto: PurchaseItemRequest) => void;
   onOpenInventory: () => void;
+  upgradeTarget?: CoupleInventoryResponse | null;
+  onClearUpgradeTarget?: () => void;
 }
 
 export function ShopModal({
@@ -34,13 +36,31 @@ export function ShopModal({
   userId,
   onPurchase,
   onOpenInventory,
+  upgradeTarget,
+  onClearUpgradeTarget,
 }: ShopModalProps) {
   const [activeTab, setActiveTab] = useState<ItemType>("HOUSE");
 
+  useEffect(() => {
+    if (isOpen && upgradeTarget) {
+      setActiveTab("DECOR");
+    }
+  }, [isOpen, upgradeTarget]);
+
   if (!isOpen) return null;
 
+  const isUpgradeFiltering = Boolean(upgradeTarget && activeTab === "DECOR" && upgradeTarget.item.slotCategory);
   const filtered = items
-    .filter((item) => item.type === activeTab)
+    .filter((item) => {
+      if (item.type !== activeTab) return false;
+      if (isUpgradeFiltering && upgradeTarget) {
+        return (
+          item.slotCategory === upgradeTarget.item.slotCategory &&
+          (item.tier ?? 1) > (upgradeTarget.item.tier ?? 1)
+        );
+      }
+      return true;
+    })
     .sort((a, b) => a.price - b.price);
 
   const ownedItemIds = new Set(inventory.map((inv) => inv.item.id));
@@ -51,6 +71,7 @@ export function ShopModal({
       itemId: item.id,
       useCoupleFund,
       userId: useCoupleFund ? undefined : userId,
+      replaceInventoryId: isUpgradeFiltering && upgradeTarget ? upgradeTarget.id : undefined,
     });
   };
 
@@ -110,8 +131,45 @@ export function ShopModal({
           })}
         </div>
 
+        {/* Upgrade Target Banner */}
+        {upgradeTarget && activeTab === "DECOR" && (
+          <div className="px-6 py-2 bg-amber-500/10 border-b border-amber-400/25 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs text-amber-200">
+              <ArrowUpCircle className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>
+                Nâng cấp tự động thay thế cho{" "}
+                <strong className="text-white">{upgradeTarget.item.name}</strong> (Tier{" "}
+                {upgradeTarget.item.tier ?? 1})
+              </span>
+            </div>
+            {onClearUpgradeTarget && (
+              <button
+                onClick={onClearUpgradeTarget}
+                className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 transition shrink-0"
+              >
+                Xem tất cả nội thất
+              </button>
+            )}
+          </div>
+        )}
+
         {/* RPG Rarity Showcase Grid */}
         <div className="p-5 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
+          {filtered.length === 0 && isUpgradeFiltering && (
+            <div className="col-span-full py-10 text-center space-y-2">
+              <p className="text-sm font-semibold text-amber-200">
+                Vật phẩm này đã đạt cấp tối đa cho vị trí hiện tại!
+              </p>
+              {onClearUpgradeTarget && (
+                <button
+                  onClick={onClearUpgradeTarget}
+                  className="text-xs px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition"
+                >
+                  Duyệt toàn bộ nội thất
+                </button>
+              )}
+            </div>
+          )}
           {filtered.map((item) => {
             const isOwned = ownedItemIds.has(item.id);
             const isUniqueCategory = item.type !== "DECOR";

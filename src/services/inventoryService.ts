@@ -13,6 +13,8 @@ export const inventoryService = {
     const query = type ? `?type=${type}` : "";
     return apiRequest<ItemResponse[]>(`/api/inventory/items${query}`);
   },
+  getItemUpgrades: (itemId: number) =>
+    apiRequest<ItemResponse[]>(`/api/inventory/items/${itemId}/upgrades`),
   getCoupleInventory: (coupleId: number) =>
     apiRequest<CoupleInventoryResponse[]>(`/api/inventory/couple/${coupleId}`),
   purchaseItem: (dto: PurchaseItemRequest) =>

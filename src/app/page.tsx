@@ -15,6 +15,10 @@ import {
   Compass,
   FlipHorizontal2,
   FlipVertical2,
+  Layers,
+  ArrowUpCircle,
+  Move,
+  Archive,
 } from "lucide-react";
 import { HeaderBar } from "@/components/ui/HeaderBar";
 import { YoutubeBgmPlayer } from "@/components/ui/YoutubeBgmPlayer";
@@ -79,7 +83,10 @@ export default function Home() {
   // World & Camera States
   const [viewMode, setViewMode] = useState<WorldViewMode>("exterior");
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>("sunset");
+  const [currentFloor, setCurrentFloor] = useState<number>(1);
   const [placingDecor, setPlacingDecor] = useState<CoupleInventoryResponse | null>(null);
+  const [inspectedDecor, setInspectedDecor] = useState<CoupleInventoryResponse | null>(null);
+  const [upgradeTarget, setUpgradeTarget] = useState<CoupleInventoryResponse | null>(null);
   const [isMuted, setIsMuted] = useState<boolean>(true); // Start muted cleanly until user enables audio
 
   // UI Drawer & Modal States
@@ -363,12 +370,18 @@ export default function Home() {
     try {
       const purchased = await inventoryService.purchaseItem(dto);
       setIsShopOpen(false);
-      showNotification(`Đã sở hữu "${purchased.item.name}"!`);
+      setUpgradeTarget(null);
       await loadInitialData();
-      if (purchased.item.type === "DECOR") {
+      if (dto.replaceInventoryId) {
         setViewMode("interior");
-        setPlacingDecor(purchased);
-        showNotification(`Click lên ô sàn gỗ để đặt "${purchased.item.name}"!`);
+        showNotification(`✨ Đã nâng cấp & thay thế "${purchased.item.name}" tại chỗ!`);
+      } else {
+        showNotification(`Đã sở hữu "${purchased.item.name}"!`);
+        if (purchased.item.type === "DECOR") {
+          setViewMode("interior");
+          setPlacingDecor(purchased);
+          showNotification(`Click lên ô sàn gỗ để đặt "${purchased.item.name}"!`);
+        }
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Giao dịch thất bại";
@@ -411,10 +424,11 @@ export default function Home() {
     try {
       const rotation = placingDecor?.rotation ?? 0;
       const placed = await inventoryService.placeDecor(inventoryId, {
-        slotCode: `ROOM_${gridX}_${gridY}`,
+        slotCode: placingDecor?.slotCode || `ROOM_${gridX}_${gridY}`,
         gridX,
         gridY,
         rotation,
+        floorNumber: currentFloor,
       });
       setPlacingDecor(null);
       showNotification(`Đã đặt "${placed.item.name}" tại (${gridX}, ${gridY}).`);
@@ -448,10 +462,9 @@ export default function Home() {
   };
 
   const handleSelectPlacedDecor = (inv: CoupleInventoryResponse) => {
-    setPlacingDecor(inv);
-    showNotification(
-      `Đang di chuyển "${inv.item.name}". Click vào ô mới hoặc nhấn Esc để hủy.`
-    );
+    if (placingDecor) return;
+    soundEngine.playPop();
+    setInspectedDecor(inv);
   };
 
   // Deposit to Couple Fund
@@ -556,6 +569,7 @@ export default function Home() {
           canvasRef={phaserRef}
           viewMode={viewMode}
           timeOfDay={timeOfDay}
+          currentFloor={currentFloor}
           houseAssetUrl={houseAssetUrl}
           houseLevel={couple?.houseLevel || 1}
           carAssetUrl={carAssetUrl}
@@ -631,7 +645,93 @@ export default function Home() {
               );
             })}
           </div>
+
+          {viewMode === "interior" && (couple?.houseLevel || 1) >= 3 && (
+            <div
+              className="flex items-center p-1 rounded-full bg-[#0d0b1a]/80 backdrop-blur-xl border border-white/15 shadow-xl gap-0.5"
+              title="Chuyển Tầng"
+            >
+              <Layers className="w-3.5 h-3.5 text-amber-300 ml-2 mr-1" />
+              {[1, 2, ...((couple?.houseLevel || 1) >= 4 ? [3] : [])].map((fl) => (
+                <button
+                  key={fl}
+                  onClick={() => {
+                    soundEngine.playPop();
+                    setInspectedDecor(null);
+                    setCurrentFloor(fl);
+                  }}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition ${
+                    currentFloor === fl
+                      ? "bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 shadow"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                >
+                  T{fl}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
+
+        {/* Floating Furniture Inspector & Upgrade Popover */}
+        {inspectedDecor && !placingDecor && (
+          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-slate-900/95 border border-white/20 backdrop-blur-xl shadow-2xl">
+            <img
+              src={inspectedDecor.item.assetUrl}
+              alt={inspectedDecor.item.name}
+              className="w-10 h-10 object-contain rounded-lg bg-white/5 p-1"
+            />
+            <div className="min-w-0 pr-1">
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-bold text-white truncate max-w-[170px]">
+                  {inspectedDecor.item.name}
+                </span>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30">
+                  Tier {inspectedDecor.item.tier ?? 1}
+                </span>
+              </div>
+              <p className="text-[10px] text-slate-400">
+                Chọn nâng cấp để thay thế tự động tại chỗ
+              </p>
+            </div>
+            <button
+              onClick={() => {
+                setUpgradeTarget(inspectedDecor);
+                setInspectedDecor(null);
+                setIsShopOpen(true);
+              }}
+              className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:brightness-110 text-slate-950 text-[11px] font-bold shadow transition"
+            >
+              <ArrowUpCircle className="w-3.5 h-3.5" /> Nâng cấp
+            </button>
+            <button
+              onClick={() => {
+                setPlacingDecor(inspectedDecor);
+                setInspectedDecor(null);
+              }}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-sky-500/30 text-sky-200 text-[11px] font-semibold transition"
+            >
+              <Move className="w-3.5 h-3.5" /> Dời &amp; Xoay
+            </button>
+            <button
+              onClick={() => {
+                const id = inspectedDecor.id;
+                setInspectedDecor(null);
+                handleUnplaceDecor(id);
+              }}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-rose-500/30 text-rose-200 text-[11px] font-semibold transition"
+              title="Cất về kho"
+            >
+              <Archive className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => setInspectedDecor(null)}
+              className="p-1 rounded-full text-slate-400 hover:text-white hover:bg-white/10 transition"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* Active Decor Placement Mode Banner with Horizontal/Vertical Rotation */}
         {placingDecor && (
@@ -741,7 +841,10 @@ export default function Home() {
       {/* Modals */}
       <ShopModal
         isOpen={isShopOpen}
-        onClose={() => setIsShopOpen(false)}
+        onClose={() => {
+          setIsShopOpen(false);
+          setUpgradeTarget(null);
+        }}
         items={shopItems}
         inventory={inventory}
         coupleGold={couple?.coupleGold || 0}
@@ -750,6 +853,8 @@ export default function Home() {
         userId={currentUser?.id || 1}
         onPurchase={handlePurchase}
         onOpenInventory={() => setIsInventoryOpen(true)}
+        upgradeTarget={upgradeTarget}
+        onClearUpgradeTarget={() => setUpgradeTarget(null)}
       />
 
       <InventoryModal

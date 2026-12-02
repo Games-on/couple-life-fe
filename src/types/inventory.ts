@@ -7,6 +7,9 @@ export interface ItemResponse {
   price: number;
   assetUrl: string;
   description: string;
+  slotCategory?: string | null;
+  tier?: number;
+  roomZone?: string | null;
 }
 
 export interface CoupleInventoryResponse {
@@ -17,6 +20,7 @@ export interface CoupleInventoryResponse {
   gridX: number | null;
   gridY: number | null;
   rotation?: number;
+  floorNumber?: number;
   acquiredAt: string;
 }
 
@@ -25,6 +29,7 @@ export interface PurchaseItemRequest {
   itemId: number;
   useCoupleFund: boolean;
   userId?: number;
+  replaceInventoryId?: number;
 }
 
 export interface EquipItemRequest {
@@ -38,4 +43,5 @@ export interface PlaceDecorRequest {
   gridX?: number;
   gridY?: number;
   rotation?: number;
+  floorNumber?: number;
 }

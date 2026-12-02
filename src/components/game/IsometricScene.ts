@@ -30,6 +30,7 @@ export interface SceneConfigData {
   callbacks?: SceneCallbacks;
   viewMode?: WorldViewMode;
   timeOfDay?: TimeOfDay;
+  currentFloor?: number;
   houseAssetUrl?: string;
   houseLevel?: number;
   carAssetUrl?: string | null;
@@ -81,6 +82,29 @@ const DECOR_ASSETS = [
   "stairs_wood_glass",
 ];
 
+const PACK_DECOR_PATHS: Array<[string, string]> = [
+  ["double_bed", "/assets/decor/bedroom/double_bed.png"],
+  ["wardrobe", "/assets/decor/bedroom/wardrobe.png"],
+  ["vanity_table", "/assets/decor/bedroom/vanity_table.png"],
+  ["l_shaped_sofa", "/assets/decor/living_room/l_shaped_sofa.png"],
+  ["armchair", "/assets/decor/living_room/armchair.png"],
+  ["coffee_table", "/assets/decor/living_room/coffee_table.png"],
+  ["tv_stand", "/assets/decor/living_room/tv_stand.png"],
+  ["kitchen_cabinet", "/assets/decor/kitchen/kitchen_cabinet.png"],
+  ["refrigerator", "/assets/decor/kitchen/refrigerator.png"],
+  ["dining_table", "/assets/decor/kitchen/dining_table.png"],
+  ["study_desk", "/assets/decor/study/study_desk.png"],
+  ["bookshelf", "/assets/decor/study/bookshelf.png"],
+  ["shower_box", "/assets/decor/bathroom/shower_box.png"],
+  ["bathroom_vanity", "/assets/decor/bathroom/bathroom_vanity.png"],
+  ["toilet", "/assets/decor/bathroom/toilet.png"],
+  ["potted_plant", "/assets/decor/decor/potted_plant.png"],
+  ["rugs", "/assets/decor/decor/rugs.png"],
+  ["decor_shelves", "/assets/decor/decor/decor_shelves.png"],
+  ["floor_lamps", "/assets/decor/decor/floor_lamps.png"],
+  ["small_decor", "/assets/decor/decor/small_decor.png"],
+];
+
 const OUTFIT_KEYS = [
   "home_casual",
   "sport_active",
@@ -100,6 +124,7 @@ export class IsometricScene extends Phaser.Scene {
   // Dynamic Scene State
   private viewMode: WorldViewMode = "exterior";
   private timeOfDay: TimeOfDay = "sunset";
+  private currentFloor: number = 1;
   private houseAssetUrl: string = "/assets/houses/house_lv1_cottage_cozy.png";
   private houseLevel: number = 1;
   private carAssetUrl: string | null = "/assets/vehicles/moto_lv1_underbone_red.png";
@@ -157,6 +182,7 @@ export class IsometricScene extends Phaser.Scene {
     if (data.callbacks) this.callbacks = data.callbacks;
     if (data.viewMode) this.viewMode = data.viewMode;
     if (data.timeOfDay) this.timeOfDay = data.timeOfDay;
+    if (data.currentFloor) this.currentFloor = data.currentFloor;
     if (data.houseAssetUrl) this.houseAssetUrl = data.houseAssetUrl;
     if (data.houseLevel) this.houseLevel = data.houseLevel;
     if (data.carAssetUrl !== undefined) this.carAssetUrl = data.carAssetUrl;
@@ -177,6 +203,9 @@ export class IsometricScene extends Phaser.Scene {
     }
     for (const key of DECOR_ASSETS) {
       this.load.image(key, `/assets/decor/${key}.png`);
+    }
+    for (const [key, url] of PACK_DECOR_PATHS) {
+      this.load.image(key, url);
     }
     for (const key of OUTFIT_KEYS) {
       this.load.image(`alex_${key}`, `/assets/characters/alex_${key}.png`);
@@ -342,6 +371,10 @@ export class IsometricScene extends Phaser.Scene {
       this.timeOfDay = next.timeOfDay;
       needsSkyRebuild = true;
       needsWorldRebuild = true;
+    }
+    if (next.currentFloor && next.currentFloor !== this.currentFloor) {
+      this.currentFloor = next.currentFloor;
+      if (this.viewMode === "interior") needsWorldRebuild = true;
     }
     if (next.houseAssetUrl && next.houseAssetUrl !== this.houseAssetUrl) {
       this.houseAssetUrl = next.houseAssetUrl;
@@ -1007,12 +1040,15 @@ export class IsometricScene extends Phaser.Scene {
       for (let y = 0; y < n; y++) {
         const iso = this.toIso(x, y);
         const isEven = (x + y) % 2 === 0;
-        g.fillStyle(isEven ? 0xd99b52 : 0xc68642, 1);
+        const { fill, stroke } = this.getInteriorTileStyle(x, y, n, isEven);
+        g.fillStyle(fill, 1);
         this.fillIsoDiamond(g, iso.x, iso.y, this.tileW, this.tileH);
-        g.lineStyle(1, 0x92400e, 0.28);
+        g.lineStyle(1, stroke, 0.34);
         this.strokeIsoDiamond(g, iso.x, iso.y, this.tileW, this.tileH);
       }
     }
+
+    this.drawInteriorRoomPartitions(g, n);
 
     const wallH = 148;
     const leftWallCol =
@@ -1112,14 +1148,151 @@ export class IsometricScene extends Phaser.Scene {
     }
 
     this.renderDiegeticStickyNotes();
+    this.renderRoomZoneBadges(n);
 
     for (const inv of this.placedDecor) {
       if (inv.item.type !== "DECOR") continue;
       if (inv.gridX === null || inv.gridY === null) continue;
+      if ((inv.floorNumber ?? 1) !== this.currentFloor) continue;
       this.renderPlacedFurniture(inv);
     }
 
     this.drawGardenPetCorner(n - 1.8, n - 1.8);
+  }
+
+  private getInteriorTileStyle(
+    x: number,
+    y: number,
+    n: number,
+    isEven: boolean
+  ): { fill: number; stroke: number } {
+    if (this.houseLevel === 1) {
+      return { fill: isEven ? 0xd99b52 : 0xc68642, stroke: 0x92400e };
+    }
+    const mid = Math.floor(n / 2);
+    const bathStart = n >= 14 ? n - 5 : n - 4;
+    if (this.currentFloor === 1) {
+      // Kitchen (top-right quadrant)
+      if (x >= mid + 1 && y < mid) {
+        return { fill: isEven ? 0xf1f5f9 : 0xe2e8f0, stroke: 0x94a3b8 };
+      }
+      // Bathroom & WC (bottom-right quadrant)
+      if (x >= bathStart && y >= bathStart) {
+        return { fill: isEven ? 0xe0f2fe : 0xbae6fd, stroke: 0x38bdf8 };
+      }
+      // Level 2 Bedroom (top-left quadrant)
+      if (this.houseLevel === 2 && x < mid && y < mid) {
+        return { fill: isEven ? 0xe5b887 : 0xd8a875, stroke: 0x92400e };
+      }
+    } else if (this.currentFloor === 2) {
+      // Floor 2: Master Bedroom (top-left), Study (top-right), Ensuite Bath (Lv4 bottom-right)
+      if (x < mid && y < mid + 1) {
+        return { fill: isEven ? 0xe5b887 : 0xd8a875, stroke: 0x92400e };
+      }
+      if (x >= mid && y < mid) {
+        return { fill: isEven ? 0x9a6b42 : 0x855a36, stroke: 0x451a03 };
+      }
+      if (this.houseLevel >= 4 && x >= bathStart && y >= bathStart) {
+        return { fill: isEven ? 0xe0f2fe : 0xbae6fd, stroke: 0x38bdf8 };
+      }
+    } else if (this.currentFloor >= 3) {
+      // Floor 3: Sky Lounge & Creative Studio
+      if (x < mid && y < mid) {
+        return { fill: isEven ? 0x9a6b42 : 0x855a36, stroke: 0x451a03 };
+      }
+      return { fill: isEven ? 0xfde68a : 0xfcd34d, stroke: 0xb45309 };
+    }
+    return { fill: isEven ? 0xd99b52 : 0xc68642, stroke: 0x92400e };
+  }
+
+  private drawLowPartitionSegment(
+    g: Phaser.GameObjects.Graphics,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    wallH = 38
+  ) {
+    const a = this.toIso(x1, y1);
+    const b = this.toIso(x2, y2);
+    g.fillStyle(0xfef3c7, 0.85);
+    g.beginPath();
+    g.moveTo(a.x, a.y);
+    g.lineTo(b.x, b.y);
+    g.lineTo(b.x, b.y - wallH);
+    g.lineTo(a.x, a.y - wallH);
+    g.closePath();
+    g.fillPath();
+    g.lineStyle(2, 0x92400e, 0.7);
+    g.strokePath();
+    g.lineStyle(3, 0xb45309, 0.9);
+    g.lineBetween(a.x, a.y - wallH, b.x, b.y - wallH);
+  }
+
+  private drawInteriorRoomPartitions(g: Phaser.GameObjects.Graphics, n: number) {
+    if (this.houseLevel < 2) return;
+    const mid = Math.floor(n / 2);
+    const bathStart = n >= 14 ? n - 5 : n - 4;
+
+    if (this.currentFloor === 1) {
+      // Kitchen divider (leave doorway gap)
+      this.drawLowPartitionSegment(g, mid + 1, 0, mid + 1, mid - 2);
+      // Bathroom enclosed corner with doorway gap
+      this.drawLowPartitionSegment(g, bathStart, bathStart + 1, bathStart, n);
+      this.drawLowPartitionSegment(g, bathStart + 2, bathStart, n, bathStart);
+      if (this.houseLevel === 2) {
+        this.drawLowPartitionSegment(g, mid, 0, mid, mid - 2);
+        this.drawLowPartitionSegment(g, 0, mid, mid - 2, mid);
+      }
+    } else if (this.currentFloor === 2) {
+      this.drawLowPartitionSegment(g, mid, 0, mid, mid - 2);
+      if (this.houseLevel >= 4) {
+        this.drawLowPartitionSegment(g, bathStart, bathStart + 1, bathStart, n);
+        this.drawLowPartitionSegment(g, bathStart + 2, bathStart, n, bathStart);
+      }
+    }
+  }
+
+  private renderRoomZoneBadges(n: number) {
+    if (this.houseLevel < 2) return;
+    const mid = Math.floor(n / 2);
+    const bathStart = n >= 14 ? n - 5 : n - 4;
+
+    const zones: Array<{ label: string; gx: number; gy: number }> = [];
+    if (this.currentFloor === 1) {
+      zones.push({ label: "Phòng Khách", gx: 2.2, gy: n - 1.2 });
+      zones.push({ label: "Phòng Bếp", gx: mid + 2.8, gy: 0.7 });
+      zones.push({ label: "Phòng Tắm & WC", gx: bathStart + 2.0, gy: n - 0.8 });
+      if (this.houseLevel === 2) {
+        zones.push({ label: "Phòng Ngủ", gx: 2.0, gy: 0.7 });
+      }
+    } else if (this.currentFloor === 2) {
+      zones.push({ label: "Phòng Ngủ Master", gx: 2.4, gy: 0.7 });
+      zones.push({ label: "Phòng Làm Việc", gx: mid + 2.6, gy: 0.7 });
+      if (this.houseLevel >= 4) {
+        zones.push({ label: "Phòng Tắm", gx: bathStart + 2.0, gy: n - 0.8 });
+      }
+    } else {
+      zones.push({ label: "Studio Sáng Tạo", gx: 2.6, gy: 0.7 });
+      zones.push({ label: "Sân Thượng Chill", gx: n - 3.0, gy: n - 1.2 });
+    }
+
+    for (const z of zones) {
+      const pos = this.toIso(z.gx, z.gy);
+      const pill = this.add.container(pos.x, pos.y + 8).setDepth(4);
+      const txt = this.add
+        .text(0, 0, z.label, {
+          fontSize: "10px",
+          fontFamily: "Inter, sans-serif",
+          fontStyle: "bold",
+          color: "#fef3c7",
+          backgroundColor: "rgba(15, 23, 42, 0.55)",
+          padding: { x: 6, y: 2 },
+        })
+        .setOrigin(0.5);
+      pill.add(txt);
+      this.worldLayer.add(pill);
+    }
   }
 
   private renderDiegeticStickyNotes() {

@@ -25,6 +25,7 @@ export interface PhaserCanvasProps extends SceneCallbacks {
   canvasRef?: RefObject<PhaserCanvasHandle | null>;
   viewMode: WorldViewMode;
   timeOfDay: TimeOfDay;
+  currentFloor: number;
   houseAssetUrl: string;
   houseLevel: number;
   carAssetUrl: string | null;
@@ -51,6 +52,7 @@ export default function PhaserCanvas({
   onSelectPlacedDecor,
   viewMode,
   timeOfDay,
+  currentFloor,
   houseAssetUrl,
   houseLevel,
   carAssetUrl,
@@ -102,6 +104,7 @@ export default function PhaserCanvas({
     sceneRef.current?.syncState({
       viewMode,
       timeOfDay,
+      currentFloor,
       houseAssetUrl,
       houseLevel,
       carAssetUrl,
@@ -115,6 +118,7 @@ export default function PhaserCanvas({
   }, [
     viewMode,
     timeOfDay,
+    currentFloor,
     houseAssetUrl,
     houseLevel,
     carAssetUrl,
@@ -167,6 +171,7 @@ export default function PhaserCanvas({
       callbacks: proxyCallbacks,
       viewMode,
       timeOfDay,
+      currentFloor,
       houseAssetUrl,
       houseLevel,
       carAssetUrl,
