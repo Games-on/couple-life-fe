@@ -129,6 +129,8 @@ export class IsometricScene extends Phaser.Scene {
   private tileH = 34;
   private originX = 560;
   private originY = 200;
+  private dragStart: { x: number; y: number; scrollX: number; scrollY: number } | null = null;
+  private isDraggingCamera = false;
 
   // Character Grid Coordinates
   private p1Grid = { x: 3.6, y: 8.6 };
@@ -232,8 +234,19 @@ export class IsometricScene extends Phaser.Scene {
       }
     );
 
-    // Hover Preview for Decor Placement
+    // Hover Preview for Decor Placement OR Drag-to-Pan
     this.input.on("pointermove", (pointer: Phaser.Input.Pointer) => {
+      if (this.dragStart && pointer.isDown && !this.placingDecor) {
+        const dx = pointer.x - this.dragStart.x;
+        const dy = pointer.y - this.dragStart.y;
+        if (Math.hypot(dx, dy) > 8) {
+          this.isDraggingCamera = true;
+          const cam = this.cameras.main;
+          cam.scrollX = this.dragStart.scrollX - dx / cam.zoom;
+          cam.scrollY = this.dragStart.scrollY - dy / cam.zoom;
+        }
+      }
+
       if (this.viewMode !== "interior" || !this.placingDecor) {
         this.ghostHighlight?.setVisible(false);
         this.ghostContainer?.setVisible(false);
@@ -241,10 +254,11 @@ export class IsometricScene extends Phaser.Scene {
       }
       const worldPt = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
       const grid = this.fromIso(worldPt.x, worldPt.y);
+      const bounds = this.getInteriorBounds();
       const gx = Math.round(grid.x);
       const gy = Math.round(grid.y);
 
-      if (gx >= 0 && gx <= 9 && gy >= 0 && gy <= 9) {
+      if (gx >= bounds.min && gx <= bounds.max && gy >= bounds.min && gy <= bounds.max) {
         this.updateDecorPlacementPreview(gx, gy);
       } else {
         this.ghostHighlight?.setVisible(false);
@@ -252,26 +266,43 @@ export class IsometricScene extends Phaser.Scene {
       }
     });
 
-    // Click to Place Decor OR Walk
     this.input.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
       if (pointer.y < 60) return;
-      this.lastActionTime = this.time.now;
+      this.dragStart = {
+        x: pointer.x,
+        y: pointer.y,
+        scrollX: this.cameras.main.scrollX,
+        scrollY: this.cameras.main.scrollY,
+      };
+      this.isDraggingCamera = false;
+    });
 
+    // Click to Place Decor OR Walk on pointerup (if not dragging camera)
+    this.input.on("pointerup", (pointer: Phaser.Input.Pointer) => {
+      const wasDragging = this.isDraggingCamera;
+      this.dragStart = null;
+      this.isDraggingCamera = false;
+      if (wasDragging || pointer.y < 60) return;
+
+      this.lastActionTime = this.time.now;
       const worldPt = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
       const grid = this.fromIso(worldPt.x, worldPt.y);
 
       if (this.viewMode === "interior" && this.placingDecor) {
+        const bounds = this.getInteriorBounds();
         const gx = Math.round(grid.x);
         const gy = Math.round(grid.y);
-        if (gx >= 0 && gx <= 9 && gy >= 0 && gy <= 9) {
+        if (gx >= bounds.min && gx <= bounds.max && gy >= bounds.min && gy <= bounds.max) {
           soundEngine.playPop();
           this.callbacks?.onPlaceDecorTile?.(this.placingDecor.id, gx, gy);
         }
         return;
       }
 
-      const minBound = this.viewMode === "exterior" ? -2.2 : 0.6;
-      const maxBound = this.viewMode === "exterior" ? 10.8 : 9.4;
+      const bounds =
+        this.viewMode === "exterior" ? this.getExteriorBounds() : this.getInteriorBounds();
+      const minBound = bounds.min + 0.3;
+      const maxBound = bounds.max - 0.3;
 
       if (
         grid.x >= minBound &&
@@ -357,6 +388,7 @@ export class IsometricScene extends Phaser.Scene {
     if (needsSkyRebuild) this.renderSkyBackdrop();
     if (needsWorldRebuild) {
       this.hoverIconPill?.setVisible(false);
+      this.centerScene(this.scale.width, this.scale.height);
       this.renderWorld();
       this.syncCharacterPositions();
     }
@@ -462,16 +494,45 @@ export class IsometricScene extends Phaser.Scene {
 
   public resetCamera() {
     if (!this.isReady) return;
-    this.cameras.main.setZoom(1);
     this.centerScene(this.scale.width, this.scale.height);
   }
 
-  // --- LAYOUT & CAMERA ---
+  // --- WORLD BOUNDS SCALING PER HOUSE LEVEL (Lv.1 -> Lv.4) ---
+
+  private getInteriorBounds() {
+    const size = this.houseLevel >= 4 ? 16 : this.houseLevel === 3 ? 14 : this.houseLevel === 2 ? 12 : 10;
+    return { min: 0, max: size - 1, count: size };
+  }
+
+  private getExteriorBounds() {
+    if (this.houseLevel >= 4) return { min: -5, max: 14, count: 20 };
+    if (this.houseLevel === 3) return { min: -4, max: 13, count: 18 };
+    if (this.houseLevel === 2) return { min: -3, max: 12, count: 16 };
+    return { min: -2, max: 11, count: 14 };
+  }
+
+  // --- LAYOUT & EDGE-TO-EDGE CAMERA FIT ---
 
   private centerScene(w: number, h: number) {
     this.originX = Math.round(w / 2);
-    this.originY = Math.max(150, Math.round(h * 0.25));
-    this.cameras.main.centerOn(this.originX, this.originY + 145);
+    this.originY = Math.max(120, Math.round(h * 0.2));
+
+    const bounds =
+      this.viewMode === "exterior" ? this.getExteriorBounds() : this.getInteriorBounds();
+    const centerCoord = (bounds.min + bounds.max + 1) / 2;
+    const centerIso = this.toIso(centerCoord, centerCoord);
+
+    // Auto-fit zoom so the island/room fills ~86% of the viewport cleanly
+    const worldPxW = bounds.count * this.tileW + 120;
+    const worldPxH = bounds.count * this.tileH + 280;
+    const fitZoom = Phaser.Math.Clamp(
+      Math.min((w * 0.88) / worldPxW, (h * 0.84) / worldPxH),
+      0.68,
+      1.32
+    );
+
+    this.cameras.main.setZoom(fitZoom);
+    this.cameras.main.centerOn(centerIso.x, centerIso.y - 25);
   }
 
   private syncCharacterPositions() {
@@ -614,7 +675,8 @@ export class IsometricScene extends Phaser.Scene {
   // --- FLOATING SKY ISLAND (EXTERIOR) ---
 
   private renderExteriorFloatingIsland() {
-    this.drawFloatingIslandBase(-2, 11, -2, 11);
+    const ext = this.getExteriorBounds();
+    this.drawFloatingIslandBase(ext.min, ext.max, ext.min, ext.max);
 
     const houseKey = mapAssetUrlToKey(this.houseAssetUrl) || "house_lv1_cottage_cozy";
     const houseCenter = this.toIso(4.0, 3.6);
@@ -681,10 +743,12 @@ export class IsometricScene extends Phaser.Scene {
       });
     }
 
-    // Parked Vehicle with Soft Drop Shadow
+    // Parked Vehicle with Soft Drop Shadow (Positioned cleanly at right driveway based on houseLevel)
     const carKey = mapAssetUrlToKey(this.carAssetUrl);
     if (carKey && this.textures.exists(carKey)) {
-      const carIso = this.toIso(8.8, 6.2);
+      const carGx = this.houseLevel >= 4 ? 10.5 : this.houseLevel === 3 ? 9.8 : 8.8;
+      const carGy = 6.2;
+      const carIso = this.toIso(carGx, carGy);
 
       const padG = this.add.graphics().setDepth(3);
       padG.fillStyle(0x334155, 0.88);
@@ -893,10 +957,12 @@ export class IsometricScene extends Phaser.Scene {
 
   private renderInteriorRoom() {
     const g = this.add.graphics().setDepth(0);
+    const bounds = this.getInteriorBounds();
+    const n = bounds.count;
 
-    const cLeft = this.toIso(0, 10);
-    const cBottom = this.toIso(10, 10);
-    const cRight = this.toIso(10, 0);
+    const cLeft = this.toIso(0, n);
+    const cBottom = this.toIso(n, n);
+    const cRight = this.toIso(n, 0);
     const cTop = this.toIso(0, 0);
 
     // Floating Island Earth/Wood Cliff beneath room
@@ -937,8 +1003,8 @@ export class IsometricScene extends Phaser.Scene {
     g.closePath();
     g.fillPath();
 
-    for (let x = 0; x < 10; x++) {
-      for (let y = 0; y < 10; y++) {
+    for (let x = 0; x < n; x++) {
+      for (let y = 0; y < n; y++) {
         const iso = this.toIso(x, y);
         const isEven = (x + y) % 2 === 0;
         g.fillStyle(isEven ? 0xd99b52 : 0xc68642, 1);
@@ -1028,7 +1094,7 @@ export class IsometricScene extends Phaser.Scene {
     this.worldLayer.add(g);
 
     // Fairy string lights with warm bloom
-    for (let i = 1; i <= 9; i++) {
+    for (let i = 1; i < n; i++) {
       const p = this.toIso(i, 0);
       const bulb = this.add.circle(p.x, p.y - wallH + 12 + Math.sin(i) * 4, 3, 0xfef08a).setDepth(6);
       if (this.timeOfDay === "night") {
@@ -1053,7 +1119,7 @@ export class IsometricScene extends Phaser.Scene {
       this.renderPlacedFurniture(inv);
     }
 
-    this.drawGardenPetCorner(8.2, 8.2);
+    this.drawGardenPetCorner(n - 1.8, n - 1.8);
   }
 
   private renderDiegeticStickyNotes() {
@@ -1127,6 +1193,7 @@ export class IsometricScene extends Phaser.Scene {
     img.setOrigin(0.5, 0.82);
     img.setScale(targetW / img.width);
     img.setDepth(isRug ? 1.5 : gx + gy + 10);
+    this.applyDecorRotation(img, key, inv.rotation ?? 0);
 
     // Night & Sunset Glows
     if (key.includes("lamp")) {
@@ -1218,10 +1285,26 @@ export class IsometricScene extends Phaser.Scene {
       const isRug = key.startsWith("rug_");
       const isSmall = key.startsWith("lamp_") || key.startsWith("plant_") || key.startsWith("painting_");
       preview.setScale((isRug ? 150 : isSmall ? 78 : 138) / preview.width);
+      this.applyDecorRotation(preview, key, this.placingDecor.rotation ?? 0);
       preview.setAlpha(0.72);
       this.ghostContainer.add(preview);
     }
     this.ghostContainer.setVisible(true);
+  }
+
+  private applyDecorRotation(img: Phaser.GameObjects.Image, key: string, rotation: number) {
+    const r = Math.abs(rotation) % 4;
+    const isHorizontalFlip = (r & 1) === 1;
+    const isVerticalAlt = (r & 2) === 2;
+    img.setFlipX(isHorizontalFlip);
+
+    if (key.startsWith("rug_")) {
+      img.setAngle(isVerticalAlt ? 90 : 0);
+    } else if (isVerticalAlt) {
+      img.setAngle(isHorizontalFlip ? -10 : 10);
+    } else {
+      img.setAngle(0);
+    }
   }
 
   // --- PET NEST WITH VISUAL HATCHING PROGRESS ---
@@ -1448,8 +1531,10 @@ export class IsometricScene extends Phaser.Scene {
       this.walkStep += 0.25;
       const bounce = Math.abs(Math.sin(this.walkStep)) * -4;
 
-      const minB = this.viewMode === "exterior" ? -2.0 : 0.7;
-      const maxB = this.viewMode === "exterior" ? 10.6 : 9.3;
+      const walkBounds =
+        this.viewMode === "exterior" ? this.getExteriorBounds() : this.getInteriorBounds();
+      const minB = walkBounds.min + 0.3;
+      const maxB = walkBounds.max - 0.3;
 
       const nextX = Phaser.Math.Clamp(this.p1Grid.x + dx, minB, maxB);
       const nextY = Phaser.Math.Clamp(this.p1Grid.y + dy, minB, maxB);

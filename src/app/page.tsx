@@ -13,8 +13,11 @@ import {
   X,
   MapPin,
   Compass,
+  FlipHorizontal2,
+  FlipVertical2,
 } from "lucide-react";
 import { HeaderBar } from "@/components/ui/HeaderBar";
+import { YoutubeBgmPlayer } from "@/components/ui/YoutubeBgmPlayer";
 import { GameContainer } from "@/components/game/GameContainer";
 import { PhaserCanvasHandle } from "@/components/game/PhaserCanvas";
 import {
@@ -217,20 +220,21 @@ export default function Home() {
     loadInitialData();
   }, [loadInitialData]);
 
-  // Sync Lo-fi ambient pad with timeOfDay when unmuted
+  // Sync SFX mute state (YouTube BGM handles background music)
   useEffect(() => {
     soundEngine.setMuted(isMuted);
-    if (!isMuted) {
-      soundEngine.startAmbient(timeOfDay);
-    }
-    return () => {
-      soundEngine.stopAmbient();
-    };
-  }, [isMuted, timeOfDay]);
+  }, [isMuted]);
 
-  // Escape key cancels Decor Placement mode or closes open modals
+  // Escape cancels Decor Placement / closes modals; [R] rotates placing decor
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.key === "r" || e.key === "R") && placingDecor) {
+        setPlacingDecor((prev) =>
+          prev ? { ...prev, rotation: ((prev.rotation ?? 0) ^ 1) } : null
+        );
+        soundEngine.playPop();
+        return;
+      }
       if (e.key !== "Escape") return;
       if (placingDecor) {
         setPlacingDecor(null);
@@ -405,10 +409,12 @@ export default function Home() {
     gridY: number
   ) => {
     try {
+      const rotation = placingDecor?.rotation ?? 0;
       const placed = await inventoryService.placeDecor(inventoryId, {
         slotCode: `ROOM_${gridX}_${gridY}`,
         gridX,
         gridY,
+        rotation,
       });
       setPlacingDecor(null);
       showNotification(`Đã đặt "${placed.item.name}" tại (${gridX}, ${gridY}).`);
@@ -417,6 +423,17 @@ export default function Home() {
       const message = err instanceof Error ? err.message : "Không thể bài trí";
       showNotification(`❌ ${message}`);
     }
+  };
+
+  const handleRotatePlacingDecor = (axis: "horizontal" | "vertical") => {
+    if (!placingDecor) return;
+    soundEngine.playPop();
+    setPlacingDecor((prev) => {
+      if (!prev) return null;
+      const cur = prev.rotation ?? 0;
+      const next = axis === "horizontal" ? cur ^ 1 : cur ^ 2;
+      return { ...prev, rotation: next };
+    });
   };
 
   const handleUnplaceDecor = async (inventoryId: number) => {
@@ -496,6 +513,9 @@ export default function Home() {
 
   return (
     <div className="w-screen h-screen overflow-hidden flex flex-col bg-[#0b1026] text-slate-100 font-sans select-none relative">
+      {/* YouTube Background Music Player (42vwGaFe4T8 @ 607s) */}
+      <YoutubeBgmPlayer isMuted={isMuted} videoId="42vwGaFe4T8" startSeconds={607} />
+
       {/* Toast Notification */}
       {notification && (
         <div className="absolute top-20 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-pink-600/95 to-purple-600/95 text-white font-semibold text-xs shadow-2xl backdrop-blur-md border border-white/25 animate-bounce">
@@ -613,18 +633,33 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Active Decor Placement Mode Banner */}
+        {/* Active Decor Placement Mode Banner with Horizontal/Vertical Rotation */}
         {placingDecor && (
-          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 px-4 py-2 rounded-2xl bg-emerald-950/90 border border-emerald-400/60 backdrop-blur-md shadow-2xl">
-            <MapPin className="w-4 h-4 text-emerald-400 animate-bounce" />
-            <span className="text-xs font-semibold text-emerald-100">
-              Đang đặt: <strong>{placingDecor.item.name}</strong> — Click vào ô sàn gỗ để đặt
+          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 px-4 py-2 rounded-full bg-slate-900/90 border border-emerald-400/60 backdrop-blur-md shadow-2xl">
+            <MapPin className="w-4 h-4 text-emerald-400 animate-bounce shrink-0" />
+            <span className="text-xs font-semibold text-emerald-100 whitespace-nowrap">
+              {placingDecor.item.name}
             </span>
             <button
-              onClick={() => setPlacingDecor(null)}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-rose-500/30 text-xs text-white transition"
+              onClick={() => handleRotatePlacingDecor("horizontal")}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 hover:bg-sky-500/30 text-[11px] font-semibold text-sky-200 transition"
+              title="Xoay Ngang (Phím R)"
             >
-              <X className="w-3.5 h-3.5" /> Hủy
+              <FlipHorizontal2 className="w-3.5 h-3.5" /> Xoay Ngang
+            </button>
+            <button
+              onClick={() => handleRotatePlacingDecor("vertical")}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 hover:bg-violet-500/30 text-[11px] font-semibold text-violet-200 transition"
+              title="Xoay Dọc"
+            >
+              <FlipVertical2 className="w-3.5 h-3.5" /> Xoay Dọc
+            </button>
+            <button
+              onClick={() => setPlacingDecor(null)}
+              className="p-1 rounded-full bg-white/10 hover:bg-rose-500/35 text-slate-200 transition"
+              title="Hủy (Esc)"
+            >
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
         )}

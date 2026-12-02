@@ -16,6 +16,7 @@ export interface CoupleInventoryResponse {
   slotCode: string | null;
   gridX: number | null;
   gridY: number | null;
+  rotation?: number;
   acquiredAt: string;
 }
 
@@ -36,4 +37,5 @@ export interface PlaceDecorRequest {
   slotCode?: string;
   gridX?: number;
   gridY?: number;
+  rotation?: number;
 }

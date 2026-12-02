@@ -148,7 +148,7 @@ export function HeaderBar({
               ? "bg-white/5 text-slate-400 border-white/10 hover:text-white"
               : "bg-amber-500/15 text-amber-300 border-amber-400/35 hover:bg-amber-500/25"
           }`}
-          title={isMuted ? "Bật âm thanh Lo-fi & SFX" : "Tắt âm thanh"}
+          title={isMuted ? "Bật nhạc nền YouTube Lo-fi & SFX" : "Tắt âm thanh"}
         >
           {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
         </button>

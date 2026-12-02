@@ -10,8 +10,8 @@ export function renderIllustratedSkyBackdrop(
 ) {
   skyLayer.removeAll(true);
 
-  const w = Math.max(scene.scale.width, 1920);
-  const h = Math.max(scene.scale.height, 1200);
+  const w = Math.max(scene.scale.width, 2400) * 1.4;
+  const h = Math.max(scene.scale.height, 1600) * 1.4;
   const cx = originX;
   const cy = originY + 140;
 
