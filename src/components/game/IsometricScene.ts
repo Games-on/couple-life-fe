@@ -4,6 +4,11 @@ import { CoupleInventoryResponse } from "@/types/inventory";
 import { PetResponse } from "@/types/pet";
 import { WorldViewMode, TimeOfDay, mapAssetUrlToKey } from "@/types/game";
 import { soundEngine } from "@/utils/soundEngine";
+import {
+  preloadLucidePhaserIcons,
+  mapEmoteTokenToIconKey,
+} from "@/utils/lucidePhaserIcons";
+import { renderIllustratedSkyBackdrop } from "./skyBackdrop";
 
 export type { WorldViewMode, TimeOfDay };
 
@@ -175,6 +180,7 @@ export class IsometricScene extends Phaser.Scene {
       this.load.image(`alex_${key}`, `/assets/characters/alex_${key}.png`);
       this.load.image(`sam_${key}`, `/assets/characters/sam_${key}.png`);
     }
+    preloadLucidePhaserIcons(this);
   }
 
   create() {
@@ -390,21 +396,21 @@ export class IsometricScene extends Phaser.Scene {
       onComplete: () => rewardText.destroy(),
     });
 
-    // Gold & Heart Particle Burst
-    const glyphs = ["✨", "🪙", "💛", "⭐"];
+    // Gold & Heart Lucide Vector Particle Burst
+    const burstIcons = ["icon_coins", "icon_sparkles", "icon_heart", "icon_sparkles"];
     for (let i = 0; i < 10; i++) {
       const angle = (Math.PI * 2 * i) / 10;
       const dist = Phaser.Math.Between(30, 68);
       const p = this.add
-        .text(cx, cy + 12, glyphs[i % glyphs.length], { fontSize: "14px" })
-        .setOrigin(0.5)
+        .image(cx, cy + 12, burstIcons[i % burstIcons.length])
+        .setDisplaySize(18, 18)
         .setDepth(299);
       this.tweens.add({
         targets: p,
         x: cx + Math.cos(angle) * dist,
         y: cy + 12 + Math.sin(angle) * dist - 18,
         alpha: 0,
-        scale: 0.5,
+        scale: 0.4,
         duration: 850,
         ease: "Quad.easeOut",
         onComplete: () => p.destroy(),
@@ -429,13 +435,12 @@ export class IsometricScene extends Phaser.Scene {
 
     const mx = (this.player1.x + this.player2.x) / 2;
     const my = (this.player1.y + this.player2.y) / 2 - 70;
-    const hearts = ["💖", "💕", "💗", "✨"];
+    const burstKeys = ["icon_heart", "icon_sparkles", "icon_heart"];
     for (let i = 0; i < 12; i++) {
+      const sz = Phaser.Math.Between(16, 22);
       const h = this.add
-        .text(mx + Phaser.Math.Between(-24, 24), my, hearts[i % hearts.length], {
-          fontSize: `${Phaser.Math.Between(14, 20)}px`,
-        })
-        .setOrigin(0.5)
+        .image(mx + Phaser.Math.Between(-24, 24), my, burstKeys[i % burstKeys.length])
+        .setDisplaySize(sz, sz)
         .setDepth(305);
       this.tweens.add({
         targets: h,
@@ -559,105 +564,13 @@ export class IsometricScene extends Phaser.Scene {
   // --- ATMOSPHERIC PARALLAX SKY ---
 
   private renderSkyBackdrop() {
-    this.skyLayer.removeAll(true);
-
-    const w = Math.max(this.scale.width, 1920);
-    const h = Math.max(this.scale.height, 1200);
-    const cx = this.originX;
-    const cy = this.originY + 140;
-
-    const g = this.add.graphics();
-    const topCol =
-      this.timeOfDay === "day"
-        ? Phaser.Display.Color.ValueToColor(0x0284c7)
-        : this.timeOfDay === "sunset"
-        ? Phaser.Display.Color.ValueToColor(0x1e1b4b)
-        : Phaser.Display.Color.ValueToColor(0x030712);
-    const midCol =
-      this.timeOfDay === "day"
-        ? Phaser.Display.Color.ValueToColor(0x38bdf8)
-        : this.timeOfDay === "sunset"
-        ? Phaser.Display.Color.ValueToColor(0x831843)
-        : Phaser.Display.Color.ValueToColor(0x0f172a);
-    const botCol =
-      this.timeOfDay === "day"
-        ? Phaser.Display.Color.ValueToColor(0xbae6fd)
-        : this.timeOfDay === "sunset"
-        ? Phaser.Display.Color.ValueToColor(0xd97706)
-        : Phaser.Display.Color.ValueToColor(0x1e1b4b);
-
-    const steps = 48;
-    const totalH = h * 1.4;
-    const bandH = totalH / steps;
-    const startY = cy - h * 0.7;
-    for (let i = 0; i < steps; i++) {
-      const t = i / (steps - 1);
-      const colObj =
-        t < 0.5
-          ? Phaser.Display.Color.Interpolate.ColorWithColor(topCol, midCol, 100, t * 200)
-          : Phaser.Display.Color.Interpolate.ColorWithColor(midCol, botCol, 100, (t - 0.5) * 200);
-      g.fillStyle(Phaser.Display.Color.GetColor(colObj.r, colObj.g, colObj.b), 1);
-      g.fillRect(cx - w, startY + i * bandH, w * 2, bandH + 2);
-    }
-
-    if (this.timeOfDay === "day") {
-      g.fillStyle(0xfef08a, 0.25);
-      g.fillCircle(cx + 340, cy - 230, 85);
-      g.fillStyle(0xfef9c3, 0.9);
-      g.fillCircle(cx + 340, cy - 230, 38);
-    } else if (this.timeOfDay === "sunset") {
-      g.fillStyle(0xfb923c, 0.25);
-      g.fillCircle(cx + 310, cy - 160, 110);
-      g.fillStyle(0xfdba74, 0.85);
-      g.fillCircle(cx + 310, cy - 160, 44);
-    } else {
-      g.fillStyle(0xe2e8f0, 0.16);
-      g.fillCircle(cx - 320, cy - 220, 72);
-      g.fillStyle(0xf8fafc, 0.95);
-      g.fillCircle(cx - 320, cy - 220, 32);
-    }
-
-    this.skyLayer.add(g);
-
-    if (this.timeOfDay === "night") {
-      for (let i = 0; i < 60; i++) {
-        const sx = cx + Phaser.Math.Between(-800, 800);
-        const sy = cy + Phaser.Math.Between(-450, 230);
-        const star = this.add.circle(sx, sy, Phaser.Math.FloatBetween(1, 2.4), 0xfef9c3, 0.8);
-        this.tweens.add({
-          targets: star,
-          alpha: { from: 0.2, to: 1 },
-          duration: Phaser.Math.Between(1200, 2800),
-          yoyo: true,
-          repeat: -1,
-        });
-        this.skyLayer.add(star);
-      }
-    } else {
-      const baseAlpha = this.timeOfDay === "day" ? 0.55 : 0.22;
-      const cloudDefs = [
-        { x: cx - 540, y: cy - 230, s: 1.3, dur: 18000, a: baseAlpha * 0.7 },
-        { x: cx + 240, y: cy - 270, s: 1.1, dur: 15000, a: baseAlpha * 0.65 },
-        { x: cx - 180, y: cy - 290, s: 0.9, dur: 11000, a: baseAlpha },
-        { x: cx + 480, y: cy - 170, s: 1.0, dur: 9500, a: baseAlpha },
-      ];
-      for (const c of cloudDefs) {
-        const cloud = this.add.graphics();
-        cloud.fillStyle(0xffffff, c.a);
-        cloud.fillEllipse(c.x, c.y, 120 * c.s, 36 * c.s);
-        cloud.fillEllipse(c.x - 36 * c.s, c.y + 8, 70 * c.s, 28 * c.s);
-        cloud.fillEllipse(c.x + 38 * c.s, c.y + 6, 74 * c.s, 28 * c.s);
-        this.tweens.add({
-          targets: cloud,
-          x: "+=75",
-          duration: c.dur,
-          yoyo: true,
-          repeat: -1,
-          ease: "Sine.easeInOut",
-        });
-        this.skyLayer.add(cloud);
-      }
-    }
+    renderIllustratedSkyBackdrop(
+      this,
+      this.skyLayer,
+      this.timeOfDay,
+      this.originX,
+      this.originY
+    );
   }
 
   // --- WORLD RENDERER ---
@@ -723,21 +636,21 @@ export class IsometricScene extends Phaser.Scene {
       houseImg.setScale(targetWidth / houseImg.width);
       houseImg.setDepth(12);
 
-      // Doorway subtle glow portal on hover
+      // Doorway subtle Lucide DoorOpen portal icon on hover
       const doorPortal = this.add.container(houseCenter.x + 12, houseCenter.y + 18).setDepth(18);
       const portalGlow = this.add.circle(0, 0, 16, 0xfef08a, 0.22);
-      const portalIcon = this.add.text(0, 0, "🚪", { fontSize: "17px" }).setOrigin(0.5).setAlpha(0.75);
+      const portalIcon = this.add.image(0, 0, "icon_door").setDisplaySize(18, 18).setAlpha(0.85);
       doorPortal.add([portalGlow, portalIcon]);
       this.worldLayer.add(doorPortal);
 
       houseImg.setInteractive({ useHandCursor: true });
       houseImg.on("pointerover", () => {
         portalGlow.setFillStyle(0xf472b6, 0.65);
-        portalIcon.setScale(1.25).setAlpha(1);
+        portalIcon.setDisplaySize(22, 22).setAlpha(1);
       });
       houseImg.on("pointerout", () => {
         portalGlow.setFillStyle(0xfef08a, 0.22);
-        portalIcon.setScale(1).setAlpha(0.75);
+        portalIcon.setDisplaySize(18, 18).setAlpha(0.85);
       });
       houseImg.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
         if (pointer.rightButtonDown()) return;
@@ -791,7 +704,7 @@ export class IsometricScene extends Phaser.Scene {
       carImg.setScale((isMoto ? 82 : 148) / carImg.width);
       carImg.setDepth(20);
       carImg.setInteractive({ useHandCursor: true });
-      carImg.on("pointerover", () => this.showHoverPill(carIso.x, carIso.y - 52, "🚗"));
+      carImg.on("pointerover", () => this.showHoverPill(carIso.x, carIso.y - 52, "icon_car"));
       carImg.on("pointerout", () => this.hideHoverPill());
       carImg.on("pointerdown", () => {
         this.playSquashAndStretch(carImg);
@@ -1178,7 +1091,7 @@ export class IsometricScene extends Phaser.Scene {
 
     board.setSize(48, 36);
     board.setInteractive({ useHandCursor: true });
-    board.on("pointerover", () => this.showHoverPill(wallIso.x + 18, wallIso.y - 122, "💌"));
+    board.on("pointerover", () => this.showHoverPill(wallIso.x + 18, wallIso.y - 122, "icon_mail"));
     board.on("pointerout", () => this.hideHoverPill());
     board.on("pointerdown", () => {
       this.playSquashAndStretch(board);
@@ -1238,20 +1151,20 @@ export class IsometricScene extends Phaser.Scene {
       this.worldLayer.add(bedsideGlow);
     }
 
-    // Interactive Hover Highlight + Mini Floating Icon Pill
-    const hoverIcon = key.includes("desk")
-      ? "💻"
+    // Interactive Hover Highlight + Mini Floating Lucide Icon Pill
+    const hoverIconKey = key.includes("desk")
+      ? "icon_laptop"
       : key.includes("sofa")
-      ? "☕"
+      ? "icon_coffee"
       : key.includes("bed")
-      ? "🌙"
-      : "🪄";
+      ? "icon_moon"
+      : "icon_wand";
 
     img.setInteractive({ useHandCursor: true });
     img.on("pointerover", () => {
       if (this.placingDecor) return;
       img.setTint(0xfef3c7);
-      this.showHoverPill(iso.x, iso.y - 54, hoverIcon);
+      this.showHoverPill(iso.x, iso.y - 54, hoverIconKey);
     });
     img.on("pointerout", () => {
       img.clearTint();
@@ -1265,17 +1178,17 @@ export class IsometricScene extends Phaser.Scene {
 
       if (key.includes("desk")) {
         this.walkPlayerTo(Math.min(9, gx + 0.8), Math.min(9, gy + 0.6), () => {
-          this.showEmote("alex", "💻");
+          this.showEmote("alex", "icon_laptop");
           this.callbacks?.onInteractDesk?.();
         });
       } else if (key.includes("sofa")) {
         this.walkPlayerTo(gx, Math.min(9, gy + 0.8), () => {
-          this.showEmote("alex", "☕");
+          this.showEmote("alex", "icon_coffee");
           this.callbacks?.onInteractSofa?.();
         });
       } else if (key.includes("bed")) {
         this.walkPlayerTo(Math.min(9, gx + 1), Math.min(9, gy + 1), () => {
-          this.showEmote("alex", "😴");
+          this.showEmote("alex", "icon_moon");
           this.callbacks?.onInteractBed?.();
         });
       } else {
@@ -1327,12 +1240,10 @@ export class IsometricScene extends Phaser.Scene {
     cont.add(g);
 
     const isEgg = !this.pet || this.pet.stage === "EGG";
-    const emojiIcon = this.add.text(0, -10, isEgg ? "🥚" : this.pet?.stage === "ADULT" ? "🔥" : "🐉", {
-      fontSize: isEgg ? "24px" : "28px",
-    });
-    emojiIcon.setOrigin(0.5);
+    const petIconKey = isEgg ? "icon_egg" : this.pet?.stage === "ADULT" ? "icon_flame" : "icon_sparkles";
+    const petSprite = this.add.image(0, -10, petIconKey).setDisplaySize(26, 26);
     this.tweens.add({
-      targets: emojiIcon,
+      targets: petSprite,
       y: -15,
       duration: 1200,
       yoyo: true,
@@ -1352,23 +1263,23 @@ export class IsometricScene extends Phaser.Scene {
 
     cont.setSize(56, 52);
     cont.setInteractive({ useHandCursor: true });
-    cont.on("pointerover", () => this.showHoverPill(iso.x, iso.y - 38, `${prog}/${goal}d`));
+    cont.on("pointerover", () => this.showHoverPill(iso.x, iso.y - 38, "icon_egg", `${prog}/${goal}d`));
     cont.on("pointerout", () => this.hideHoverPill());
     cont.on("pointerdown", () => {
       soundEngine.playEggTap();
       // Wobble Egg Shake Animation
       this.tweens.add({
-        targets: emojiIcon,
+        targets: petSprite,
         angle: { from: -14, to: 14 },
         duration: 85,
         yoyo: true,
         repeat: 3,
-        onComplete: () => emojiIcon.setAngle(0),
+        onComplete: () => petSprite.setAngle(0),
       });
       this.callbacks?.onInteractPet?.();
     });
 
-    cont.add([emojiIcon, barG]);
+    cont.add([petSprite, barG]);
     this.worldLayer.add(cont);
   }
 
@@ -1377,19 +1288,30 @@ export class IsometricScene extends Phaser.Scene {
   private createHoverIconPill(): Phaser.GameObjects.Container {
     const c = this.add.container(0, 0).setDepth(350);
     const bg = this.add.graphics();
-    bg.fillStyle(0x0f172a, 0.9);
+    bg.fillStyle(0x0f172a, 0.92);
     bg.lineStyle(1.5, 0xfbbf24, 0.9);
-    bg.fillRoundedRect(-18, -13, 36, 26, 13);
-    bg.strokeRoundedRect(-18, -13, 36, 26, 13);
-    const txt = this.add.text(0, 0, "✨", { fontSize: "12px", color: "#fef3c7", fontStyle: "bold" }).setOrigin(0.5);
-    c.add([bg, txt]);
+    bg.fillRoundedRect(-18, -14, 36, 28, 14);
+    bg.strokeRoundedRect(-18, -14, 36, 28, 14);
+    const icon = this.add.image(0, 0, "icon_sparkles").setDisplaySize(16, 16);
+    const txt = this.add
+      .text(0, 0, "", { fontSize: "10px", color: "#fef3c7", fontStyle: "bold" })
+      .setOrigin(0.5)
+      .setVisible(false);
+    c.add([bg, icon, txt]);
     return c;
   }
 
-  private showHoverPill(x: number, y: number, label: string) {
+  private showHoverPill(x: number, y: number, iconKey: string, textOverride?: string) {
     if (!this.hoverIconPill) return;
-    const txt = this.hoverIconPill.list[1] as Phaser.GameObjects.Text;
-    txt.setText(label);
+    const icon = this.hoverIconPill.list[1] as Phaser.GameObjects.Image;
+    const txt = this.hoverIconPill.list[2] as Phaser.GameObjects.Text;
+    if (textOverride) {
+      icon.setVisible(false);
+      txt.setText(textOverride).setVisible(true);
+    } else {
+      txt.setVisible(false);
+      icon.setTexture(iconKey).setDisplaySize(16, 16).setVisible(true);
+    }
     this.hoverIconPill.setPosition(x, y).setVisible(true);
   }
 
@@ -1401,7 +1323,7 @@ export class IsometricScene extends Phaser.Scene {
     const c = this.add.container(0, 0).setDepth(360);
     const bg = this.add.circle(0, 0, 17, 0xf43f5e, 0.95);
     bg.setStrokeStyle(2, 0xfef2f2, 1);
-    const icon = this.add.text(0, 0, "💖", { fontSize: "16px" }).setOrigin(0.5);
+    const icon = this.add.image(0, 0, "icon_heart_white").setDisplaySize(18, 18);
     c.add([bg, icon]);
 
     this.tweens.add({
@@ -1460,7 +1382,7 @@ export class IsometricScene extends Phaser.Scene {
       this.lastActionTime = this.time.now;
       this.playSquashAndStretch(sprite);
       soundEngine.playPop();
-      this.showEmote(id, id === "alex" ? "💙" : "💖");
+      this.showEmote(id, "icon_heart");
     });
 
     container.add(sprite);
@@ -1585,7 +1507,7 @@ export class IsometricScene extends Phaser.Scene {
       if (sprite && sprite.setFlipX) {
         sprite.setFlipX(!sprite.flipX);
       }
-      const idleEmotes = ["💭", "🎵", "✨", "🌿"];
+      const idleEmotes = ["icon_music", "icon_sparkles", "icon_heart"];
       this.showEmote("alex", idleEmotes[Math.floor(Math.random() * idleEmotes.length)]);
     }
   }
@@ -1617,9 +1539,9 @@ export class IsometricScene extends Phaser.Scene {
       const distPet = Phaser.Math.Distance.Between(gx, gy, 1.2, 8.0);
       const distCar = Phaser.Math.Distance.Between(gx, gy, 8.8, 6.2);
       if (distPet < 1.8) {
-        this.showProximity("PET", "[E] 🥚", 1.2, 8.0);
+        this.showProximity("PET", "[E] Pet", 1.2, 8.0);
       } else if (distCar < 2.2) {
-        this.showProximity("CAR", "[E] 🚗", 8.8, 6.2);
+        this.showProximity("CAR", "[E] Xe", 8.8, 6.2);
       } else {
         this.currentProximity = null;
         this.proximityTooltip.setVisible(false);
@@ -1636,9 +1558,9 @@ export class IsometricScene extends Phaser.Scene {
     const distPet = Phaser.Math.Distance.Between(gx, gy, 8.2, 8.2);
 
     if (distDesk < 1.8) {
-      this.showProximity("DESK", "[E] 💻", deskX, deskY);
+      this.showProximity("DESK", "[E] Bàn", deskX, deskY);
     } else if (distPet < 1.8) {
-      this.showProximity("PET", "[E] 🥚", 8.2, 8.2);
+      this.showProximity("PET", "[E] Pet", 8.2, 8.2);
     } else {
       this.currentProximity = null;
       this.proximityTooltip.setVisible(false);
@@ -1666,16 +1588,20 @@ export class IsometricScene extends Phaser.Scene {
     this.p2TargetGrid = { x: data.x, y: data.y };
   }
 
-  public showEmote(usernameOrId: string, emoji: string) {
+  public showEmote(usernameOrId: string, tokenOrIconKey: string) {
     const isP1 = usernameOrId.toLowerCase() === "alex";
     const target = isP1 ? this.player1 : this.player2;
     if (!target) return;
 
+    const iconKey = tokenOrIconKey.startsWith("icon_")
+      ? tokenOrIconKey
+      : mapEmoteTokenToIconKey(tokenOrIconKey);
+
     const bubble = this.add.container(0, -138).setScale(0.2);
-    const bg = this.add.circle(0, 0, 18, 0xffffff, 0.96);
+    const bg = this.add.circle(0, 0, 18, 0x0f172a, 0.92);
     bg.setStrokeStyle(2, isP1 ? 0x38bdf8 : 0xf472b6, 0.95);
-    const txt = this.add.text(0, 0, emoji, { fontSize: "18px" }).setOrigin(0.5);
-    bubble.add([bg, txt]);
+    const icon = this.add.image(0, 0, iconKey).setDisplaySize(20, 20);
+    bubble.add([bg, icon]);
     target.add(bubble);
 
     this.tweens.add({
@@ -1697,7 +1623,7 @@ export class IsometricScene extends Phaser.Scene {
   }
 
   public showSpeechBubble(chat: ChatMessage) {
-    if (chat.emoji === "💕" && !chat.message) {
+    if (chat.emoji === ":heart:" && !chat.message) {
       this.playCoupleHeartCelebration();
       return;
     }
@@ -1711,7 +1637,7 @@ export class IsometricScene extends Phaser.Scene {
     const target = isP1 ? this.player1 : this.player2;
     if (!target) return;
 
-    const text = chat.emoji ? `${chat.emoji} ${chat.message}` : chat.message;
+    const text = chat.message;
     const bubble = this.add.container(0, -142);
 
     const txt = this.add.text(0, 0, text, {

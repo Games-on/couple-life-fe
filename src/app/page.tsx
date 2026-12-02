@@ -285,7 +285,7 @@ export default function Home() {
       const goldAmount = res.quest?.goldReward || 50;
       phaserRef.current?.playGoldRewardFx(goldAmount);
       const bonusMsg = res.coOpBonusAwarded ? " (+20% Co-op Bonus!)" : "";
-      showNotification(`🎉 +${goldAmount}G${bonusMsg}`);
+      showNotification(`+${goldAmount}G${bonusMsg}`);
       loadInitialData();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Thao tác thất bại";
@@ -310,7 +310,7 @@ export default function Home() {
   const handleAddNote = async (dto: CreateStickyNoteRequest) => {
     try {
       await stickyNoteService.createNote(dto);
-      showNotification("💌 Đã gửi lời nhắn yêu thương lên bàn làm việc!");
+      showNotification("Đã gửi lời nhắn lên bảng!");
       loadInitialData();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Không thể gửi lời nhắn";
@@ -321,7 +321,7 @@ export default function Home() {
   const handleDeleteNote = async (noteId: number) => {
     try {
       await stickyNoteService.deleteNote(noteId);
-      showNotification("🗑️ Đã xóa giấy nhắn");
+      showNotification("Đã xóa giấy nhắn.");
       loadInitialData();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Không thể xóa giấy nhắn";
@@ -335,7 +335,7 @@ export default function Home() {
     try {
       const updatedPet = await petService.feedPet({ coupleId: couple.id, amount: 20 });
       setPet(updatedPet);
-      showNotification("🥩 Bạn đã cho Bé Rồng ăn no nê! Độ no tăng lên!");
+      showNotification("Đã cho Bé Rồng ăn no nê!");
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Không thể cho thú cưng ăn";
       showNotification(`❌ ${message}`);
@@ -346,7 +346,7 @@ export default function Home() {
   const handleAddLearning = async (dto: CreateDailyLearningRequest) => {
     try {
       await dailyLearningService.createLearning(dto);
-      showNotification("📖 Đã lưu lại bài học mới vào Sổ Tri Thức!");
+      showNotification("Đã lưu bài học mới vào Sổ Tri Thức!");
       loadInitialData();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Không thể lưu bài học";
@@ -359,12 +359,12 @@ export default function Home() {
     try {
       const purchased = await inventoryService.purchaseItem(dto);
       setIsShopOpen(false);
-      showNotification(`🛍️ Sở hữu thành công "${purchased.item.name}"!`);
+      showNotification(`Đã sở hữu "${purchased.item.name}"!`);
       await loadInitialData();
       if (purchased.item.type === "DECOR") {
         setViewMode("interior");
         setPlacingDecor(purchased);
-        showNotification(`✨ Click lên ô sàn gỗ để đặt "${purchased.item.name}"!`);
+        showNotification(`Click lên ô sàn gỗ để đặt "${purchased.item.name}"!`);
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Giao dịch thất bại";
@@ -411,7 +411,7 @@ export default function Home() {
         gridY,
       });
       setPlacingDecor(null);
-      showNotification(`🛋️ Đã đặt "${placed.item.name}" tại (${gridX}, ${gridY})!`);
+      showNotification(`Đã đặt "${placed.item.name}" tại (${gridX}, ${gridY}).`);
       loadInitialData();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Không thể bài trí";
@@ -422,7 +422,7 @@ export default function Home() {
   const handleUnplaceDecor = async (inventoryId: number) => {
     try {
       await inventoryService.unplaceDecor(inventoryId);
-      showNotification("📦 Đã cất đồ nội thất về kho.");
+      showNotification("Đã cất đồ nội thất về kho.");
       loadInitialData();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Thao tác thất bại";
@@ -433,7 +433,7 @@ export default function Home() {
   const handleSelectPlacedDecor = (inv: CoupleInventoryResponse) => {
     setPlacingDecor(inv);
     showNotification(
-      `🪄 Đang di chuyển "${inv.item.name}". Click vào ô mới hoặc nhấn Esc để hủy!`
+      `Đang di chuyển "${inv.item.name}". Click vào ô mới hoặc nhấn Esc để hủy.`
     );
   };
 
@@ -446,7 +446,7 @@ export default function Home() {
         amount,
       });
       setIsDepositOpen(false);
-      showNotification(`💰 Đã chuyển ${amount.toLocaleString()} G vào Quỹ chung!`);
+      showNotification(`Đã chuyển ${amount.toLocaleString()}G vào Quỹ chung!`);
       loadInitialData();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Nạp quỹ thất bại";
@@ -458,31 +458,31 @@ export default function Home() {
   const handleInteractDesk = useCallback(() => {
     setDrawerTab("learnings");
     setIsDrawerOpen(true);
-    showNotification("💻 Đang mở Sổ Nhật Ký Tri Thức!");
+    showNotification("Đang mở Sổ Nhật Ký Tri Thức.");
   }, [showNotification]);
 
   const handleInteractNotes = useCallback(() => {
     setDrawerTab("notes");
     setIsDrawerOpen(true);
-    showNotification("💌 Đang mở Bảng Giấy Nhắn!");
+    showNotification("Đang mở Bảng Giấy Nhắn.");
   }, [showNotification]);
 
   const handleInteractBed = useCallback(() => {
     setTimeOfDay("night");
-    showNotification("🌙 Chúc ngủ ngon! Đèn ngủ ấm áp đã bật và bầu trời chuyển sang ban đêm.");
+    showNotification("Chúc ngủ ngon! Tổ ấm đã chuyển sang ban đêm ấm áp.");
   }, [showNotification]);
 
   const handleInteractSofa = useCallback(() => {
-    showNotification("☕ Đang thư giãn trên Sofa êm ái cùng nhau!");
+    showNotification("Đang thư giãn trên Sofa êm ái cùng nhau.");
   }, [showNotification]);
 
   const handleInteractCar = useCallback(() => {
-    showNotification("🚗💨 Khởi động xe đi dạo hẹn hò cuối tuần! (+Hạnh phúc)");
+    showNotification("Khởi động xe đi dạo hẹn hò cuối tuần!");
   }, [showNotification]);
 
   const handleCoupleHeart = useCallback(() => {
-    sendChat("", "💕");
-    showNotification("💕 Khoảnh khắc ngọt ngào của hai bạn!");
+    sendChat("", ":heart:");
+    showNotification("Khoảnh khắc ngọt ngào của hai bạn!");
   }, [sendChat, showNotification]);
 
   const handleEnterInterior = useCallback(() => {
