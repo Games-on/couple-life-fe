@@ -429,12 +429,14 @@ export class IsometricScene extends Phaser.Scene {
 
     if (!this.isReady) return;
 
-    if (needsSkyRebuild) this.renderSkyBackdrop();
     if (needsWorldRebuild) {
       this.hoverIconPill?.setVisible(false);
       this.centerScene(this.scale.width, this.scale.height);
+      this.renderSkyBackdrop();
       this.renderWorld();
       this.syncCharacterPositions();
+    } else if (needsSkyRebuild) {
+      this.renderSkyBackdrop();
     }
     if (needsOutfitUpdate) {
       this.updateCharacterTexture(this.player1, "alex", this.p1OutfitKey);
@@ -574,8 +576,8 @@ export class IsometricScene extends Phaser.Scene {
 
   private clampExteriorCollision(gx: number, gy: number): { x: number; y: number } {
     if (this.viewMode !== "exterior") return { x: gx, y: gy };
-    // Clamp within grounded rectangular lawn screen bounds
-    const horizonY = this.toIso(4.0, 3.6).y - 26;
+    // Clamp within grounded cozy garden lawn screen bounds
+    const horizonY = this.toIso(4.0, 3.6).y - 102;
     const minIsoX = 60;
     const maxIsoX = Math.max(800, this.scale.width - 60);
     const maxIsoY = Math.max(520, this.scale.height - 56);
@@ -645,22 +647,26 @@ export class IsometricScene extends Phaser.Scene {
 
   private centerScene(w: number, h: number) {
     this.originX = Math.round(w / 2);
-    this.originY = Math.max(120, Math.round(h * 0.2));
+    this.originY = Math.max(110, Math.round(h * 0.18));
 
-    const bounds =
-      this.viewMode === "exterior"
-        ? { min: -2, max: 11, count: 15 }
-        : this.getInteriorBounds();
+    if (this.viewMode === "exterior") {
+      const centerIso = this.toIso(4.3, 5.2);
+      const fitZoom = Phaser.Math.Clamp(Math.min(w / 980, h / 600), 0.96, 1.38);
+      this.cameras.main.setZoom(fitZoom);
+      this.cameras.main.centerOn(centerIso.x, centerIso.y - 20);
+      return;
+    }
+
+    const bounds = this.getInteriorBounds();
     const centerCoord = (bounds.min + bounds.max + 1) / 2;
     const centerIso = this.toIso(centerCoord, centerCoord);
 
-    // Auto-fit zoom so the island/room fills ~86% of the viewport cleanly
-    const worldPxW = bounds.count * this.tileW + 120;
-    const worldPxH = bounds.count * this.tileH + 280;
+    const worldPxW = bounds.count * this.tileW + 80;
+    const worldPxH = bounds.count * this.tileH + 220;
     const fitZoom = Phaser.Math.Clamp(
-      Math.min((w * 0.88) / worldPxW, (h * 0.84) / worldPxH),
-      0.68,
-      1.32
+      Math.min((w * 0.95) / worldPxW, (h * 0.92) / worldPxH),
+      0.85,
+      1.45
     );
 
     this.cameras.main.setZoom(fitZoom);
@@ -921,60 +927,98 @@ export class IsometricScene extends Phaser.Scene {
   private drawFloatingIslandBase(minX: number, maxX: number, minY: number, maxY: number) {
     const g = this.add.graphics().setDepth(0);
     const houseCenter = this.toIso(4.0, 3.6);
-    const horizonY = houseCenter.y - 36;
+    const horizonY = houseCenter.y - 115;
     const lawnLeft = -1600;
     const lawnWidth = 4400;
-    const lawnHeight = 1400;
+    const lawnHeight = 1600;
 
-    // Grounded Rectangular Lawn Base stretching edge-to-edge below the horizon
+    // Cozy Palmar-style Grounded Rectangular Garden Lawn
     const baseGrass =
-      this.timeOfDay === "night" ? 0x153a28 : this.timeOfDay === "sunset" ? 0x2f855a : 0x38a169;
-    const altGrass =
-      this.timeOfDay === "night" ? 0x1a4731 : this.timeOfDay === "sunset" ? 0x38a169 : 0x48bb78;
+      this.timeOfDay === "night" ? 0x163829 : this.timeOfDay === "sunset" ? 0x7ba36e : 0x95c985;
+    const patchGrass =
+      this.timeOfDay === "night" ? 0x1d4735 : this.timeOfDay === "sunset" ? 0x87b079 : 0xa3d693;
 
     g.fillStyle(baseGrass, 1);
     g.fillRect(lawnLeft, horizonY, lawnWidth, lawnHeight);
 
-    // Subtle mowed rectangular grass strips across the ground
-    const stripeH = 38;
-    for (let sy = horizonY; sy < horizonY + 860; sy += stripeH * 2) {
-      g.fillStyle(altGrass, 0.35);
-      g.fillRect(lawnLeft, sy, lawnWidth, stripeH);
-    }
-
-    // Horizon earth border & cozy wooden backyard fence
-    g.fillStyle(0x1e293b, 0.35);
-    g.fillRect(lawnLeft, horizonY - 4, lawnWidth, 6);
-    for (let fx = lawnLeft + 40; fx < lawnLeft + lawnWidth; fx += 44) {
-      g.fillStyle(0x78350f, 0.9);
-      g.fillRect(fx - 3, horizonY - 18, 6, 18);
-      g.fillStyle(0x92400e, 0.9);
-      g.fillRect(fx - 22, horizonY - 13, 44, 4);
-    }
-
-    // Stone Garden Pathway from front door into the front lawn
-    for (let y = 7; y <= maxY - 2; y++) {
-      for (let x = 4; x <= 5; x++) {
+    // Subtle organic isometric grass tufts & patches
+    for (let x = -4; x <= 14; x++) {
+      for (let y = -2; y <= 14; y++) {
+        if ((x + y) % 3 !== 0) continue;
         const iso = this.toIso(x, y);
-        g.fillStyle(0xcbd5e0, 0.88);
-        this.fillIsoDiamond(g, iso.x, iso.y + 3, this.tileW * 0.65, this.tileH * 0.65);
+        if (iso.y < horizonY + 12) continue;
+        g.fillStyle(patchGrass, 0.45);
+        this.fillIsoDiamond(g, iso.x, iso.y, this.tileW * 0.9, this.tileH * 0.9);
       }
     }
 
+    // Horizon Soil Border + Wooden Backyard Fence
+    g.fillStyle(0x8b5a3c, 0.85);
+    g.fillRect(lawnLeft, horizonY - 5, lawnWidth, 8);
+    for (let fx = lawnLeft + 40; fx < lawnLeft + lawnWidth; fx += 48) {
+      g.fillStyle(0x9a6b42, 1);
+      g.fillRect(fx - 3, horizonY - 22, 6, 22);
+      g.fillStyle(0xb68656, 1);
+      g.fillRect(fx - 24, horizonY - 16, 48, 4);
+      g.fillRect(fx - 24, horizonY - 8, 48, 4);
+    }
+
+    // Left Cozy Garden Patio Pad
+    const patioIso = this.toIso(-0.8, 6.2);
+    g.fillStyle(0xd4a373, 0.92);
+    this.fillIsoDiamond(g, patioIso.x, patioIso.y, 175, 88);
+    g.lineStyle(2, 0x9a6b42, 0.7);
+    this.strokeIsoDiamond(g, patioIso.x, patioIso.y, 175, 88);
+
+    // Warm Terracotta Winding Garden Path from House Entrance
+    const pathCol = this.timeOfDay === "night" ? 0x7c4a3a : 0xd98a6c;
+    const pathTiles = [
+      [4, 7], [4, 8], [3, 8], [2, 8], [1, 8], [0, 8],
+      [4, 9], [5, 9], [6, 9], [7, 9], [8, 9], [9, 9],
+    ];
+    for (const [px, py] of pathTiles) {
+      const iso = this.toIso(px, py);
+      g.fillStyle(pathCol, 0.92);
+      this.fillIsoDiamond(g, iso.x, iso.y + 2, this.tileW * 0.95, this.tileH * 0.95);
+    }
+
+    // Right-Side Cute Garden Veggie/Flower Plots
+    const plotTiles = [
+      [7, 7], [8, 7], [9, 7],
+      [7, 8], [8, 8], [9, 8],
+    ];
+    for (const [gx, gy] of plotTiles) {
+      const iso = this.toIso(gx, gy);
+      g.fillStyle(0x7c4d32, 0.92);
+      this.fillIsoDiamond(g, iso.x, iso.y + 2, this.tileW * 0.72, this.tileH * 0.72);
+      g.fillStyle(0x48bb78, 1);
+      g.fillCircle(iso.x - 4, iso.y - 2, 4);
+      g.fillCircle(iso.x + 4, iso.y - 3, 4);
+      g.fillStyle(0xf472b6, 1);
+      g.fillCircle(iso.x, iso.y - 5, 2.5);
+    }
+
+    // Small Shimmering Pond Corner on Far Right
+    const pondIso = this.toIso(10.6, 8.5);
+    g.fillStyle(0x94a3b8, 0.8);
+    this.fillIsoDiamond(g, pondIso.x, pondIso.y, 120, 60);
+    g.fillStyle(this.timeOfDay === "night" ? 0x1e3a8a : 0x7dd3fc, 0.92);
+    this.fillIsoDiamond(g, pondIso.x, pondIso.y, 104, 52);
+
     // Garden Lanterns with Warm Night/Sunset Glow
     const lanternPositions = [
-      this.toIso(3.5, 11.2),
-      this.toIso(6.5, 11.2),
-      this.toIso(-1.5, 10.8),
+      this.toIso(3.2, 7.6),
+      this.toIso(5.6, 8.6),
+      this.toIso(-1.2, 7.4),
     ];
     lanternPositions.forEach((lp) => {
       g.fillStyle(0x1e293b, 1);
       g.fillRect(lp.x - 2, lp.y - 22, 4, 22);
       g.fillStyle(0xfef08a, 1);
-      g.fillCircle(lp.x, lp.y - 24, 4);
+      g.fillCircle(lp.x, lp.y - 24, 4.5);
       if (this.timeOfDay !== "day") {
         const glow = this.add
-          .circle(lp.x, lp.y - 24, 34, 0xfbbf24, this.timeOfDay === "night" ? 0.32 : 0.16)
+          .circle(lp.x, lp.y - 24, 36, 0xfbbf24, this.timeOfDay === "night" ? 0.34 : 0.18)
           .setDepth(14);
         this.worldLayer.add(glow);
       }
@@ -1051,43 +1095,14 @@ export class IsometricScene extends Phaser.Scene {
     const cRight = this.toIso(n, 0);
     const cTop = this.toIso(0, 0);
 
-    // Floating Island Earth/Wood Cliff beneath room
-    g.fillStyle(0x451a03, 1);
-    g.beginPath();
-    g.moveTo(cLeft.x, cLeft.y);
-    g.lineTo(cBottom.x, cBottom.y);
-    g.lineTo(cBottom.x, cBottom.y + 22);
-    g.lineTo(cLeft.x, cLeft.y + 22);
-    g.closePath();
-    g.fillPath();
+    // Cozy Indoor Grounded Floor Surround (eliminates floating-in-sky feel)
+    g.fillStyle(0x161326, 0.94);
+    g.fillRect(-1600, -1000, 4400, 3000);
 
-    g.fillStyle(0x78350f, 1);
-    g.beginPath();
-    g.moveTo(cBottom.x, cBottom.y);
-    g.lineTo(cRight.x, cRight.y);
-    g.lineTo(cRight.x, cRight.y + 22);
-    g.lineTo(cBottom.x, cBottom.y + 22);
-    g.closePath();
-    g.fillPath();
-
-    // Stone lower rim
-    g.fillStyle(0x334155, 1);
-    g.beginPath();
-    g.moveTo(cLeft.x + 10, cLeft.y + 22);
-    g.lineTo(cBottom.x, cBottom.y + 22);
-    g.lineTo(cBottom.x, cBottom.y + 36);
-    g.lineTo(cLeft.x + 22, cLeft.y + 32);
-    g.closePath();
-    g.fillPath();
-
-    g.fillStyle(0x475569, 1);
-    g.beginPath();
-    g.moveTo(cBottom.x, cBottom.y + 22);
-    g.lineTo(cRight.x - 10, cRight.y + 22);
-    g.lineTo(cRight.x - 22, cRight.y + 32);
-    g.lineTo(cBottom.x, cBottom.y + 36);
-    g.closePath();
-    g.fillPath();
+    // Clean Warm Wood Baseboard Trim along front room edges
+    g.lineStyle(6, 0x78350f, 1);
+    g.lineBetween(cLeft.x, cLeft.y + 2, cBottom.x, cBottom.y + 2);
+    g.lineBetween(cBottom.x, cBottom.y + 2, cRight.x, cRight.y + 2);
 
     for (let x = 0; x < n; x++) {
       for (let y = 0; y < n; y++) {
