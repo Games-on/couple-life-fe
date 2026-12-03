@@ -158,6 +158,8 @@ export class IsometricScene extends Phaser.Scene {
   // Coordinate System
   private tileW = 68;
   private tileH = 34;
+  private roomCellW = 64;
+  private roomCellH = 42;
   private originX = 560;
   private originY = 200;
   private dragStart: { x: number; y: number; scrollX: number; scrollY: number } | null = null;
@@ -658,19 +660,18 @@ export class IsometricScene extends Phaser.Scene {
     }
 
     const bounds = this.getInteriorBounds();
-    const centerCoord = (bounds.min + bounds.max + 1) / 2;
-    const centerIso = this.toIso(centerCoord, centerCoord);
-
-    const worldPxW = bounds.count * this.tileW + 80;
-    const worldPxH = bounds.count * this.tileH + 220;
+    const n = bounds.count;
+    const roomW = n * this.roomCellW + 80;
+    const roomH = n * this.roomCellH + 170;
     const fitZoom = Phaser.Math.Clamp(
-      Math.min((w * 0.95) / worldPxW, (h * 0.92) / worldPxH),
-      0.85,
-      1.45
+      Math.min((w * 0.96) / roomW, (h * 0.92) / roomH),
+      0.72,
+      1.35
     );
+    const roomCenterY = this.originY + 30 + (n * this.roomCellH) / 2 - 48;
 
     this.cameras.main.setZoom(fitZoom);
-    this.cameras.main.centerOn(centerIso.x, centerIso.y - 25);
+    this.cameras.main.centerOn(this.originX, roomCenterY);
   }
 
   private syncCharacterPositions() {
@@ -706,7 +707,7 @@ export class IsometricScene extends Phaser.Scene {
     const dist = Math.hypot(dx, dy);
     const duration = Phaser.Math.Clamp(dist * 160, 180, 750);
 
-    const screenDx = dx - dy;
+    const screenDx = this.viewMode === "interior" ? dx : dx - dy;
     const sprite = this.player1.list[1] as Phaser.GameObjects.Sprite;
     if (sprite && sprite.setFlipX) {
       if (screenDx < -0.05) sprite.setFlipX(true);
@@ -1090,119 +1091,90 @@ export class IsometricScene extends Phaser.Scene {
     const bounds = this.getInteriorBounds();
     const n = bounds.count;
 
-    const cLeft = this.toIso(0, n);
-    const cBottom = this.toIso(n, n);
-    const cRight = this.toIso(n, 0);
-    const cTop = this.toIso(0, 0);
+    const roomLeft = this.originX - (n * this.roomCellW) / 2;
+    const roomTop = this.originY + 30;
+    const roomW = n * this.roomCellW;
+    const roomH = n * this.roomCellH;
+    const wallH = 128;
 
-    // Cozy Indoor Grounded Floor Surround (eliminates floating-in-sky feel)
-    g.fillStyle(0x161326, 0.94);
+    // Cozy Indoor Grounded Surround
+    g.fillStyle(0x161326, 0.96);
     g.fillRect(-1600, -1000, 4400, 3000);
 
-    // Clean Warm Wood Baseboard Trim along front room edges
-    g.lineStyle(6, 0x78350f, 1);
-    g.lineBetween(cLeft.x, cLeft.y + 2, cBottom.x, cBottom.y + 2);
-    g.lineBetween(cBottom.x, cBottom.y + 2, cRight.x, cRight.y + 2);
+    // Outer Wall Frame & Wood Baseboard
+    g.fillStyle(0x2a1f3d, 1);
+    g.fillRoundedRect(roomLeft - 14, roomTop - wallH - 10, roomW + 28, roomH + wallH + 22, 12);
 
+    // Rectangular Floor Tiles (Living, Kitchen, Bedroom, Bathroom, Study)
     for (let x = 0; x < n; x++) {
       for (let y = 0; y < n; y++) {
         const iso = this.toIso(x, y);
         const isEven = (x + y) % 2 === 0;
         const { fill, stroke } = this.getInteriorTileStyle(x, y, n, isEven);
         g.fillStyle(fill, 1);
-        this.fillIsoDiamond(g, iso.x, iso.y, this.tileW, this.tileH);
-        g.lineStyle(1, stroke, 0.34);
-        this.strokeIsoDiamond(g, iso.x, iso.y, this.tileW, this.tileH);
+        this.fillIsoDiamond(g, iso.x, iso.y, this.roomCellW, this.roomCellH);
+        g.lineStyle(1, stroke, 0.28);
+        this.strokeIsoDiamond(g, iso.x, iso.y, this.roomCellW, this.roomCellH);
       }
     }
 
     this.drawInteriorRoomPartitions(g, n);
 
-    const wallH = 148;
-    const leftWallCol =
+    // Horizontal Back Wall
+    const backWallCol =
       this.timeOfDay === "night" ? 0xd6cfc2 : this.timeOfDay === "sunset" ? 0xfde68a : 0xfef3c7;
-    const rightWallCol =
-      this.timeOfDay === "night" ? 0xe7e0d3 : this.timeOfDay === "sunset" ? 0xfed7aa : 0xfffbeb;
+    g.fillStyle(backWallCol, 1);
+    g.fillRect(roomLeft, roomTop - wallH, roomW, wallH);
 
-    g.fillStyle(leftWallCol, 1);
-    g.beginPath();
-    g.moveTo(cTop.x, cTop.y);
-    g.lineTo(cLeft.x, cLeft.y);
-    g.lineTo(cLeft.x, cLeft.y - wallH);
-    g.lineTo(cTop.x, cTop.y - wallH);
-    g.closePath();
-    g.fillPath();
+    // Warm Wood Wainscoting along bottom of back wall
+    g.fillStyle(0x92400e, 0.92);
+    g.fillRect(roomLeft, roomTop - 32, roomW, 32);
+    g.lineStyle(2, 0x78350f, 1);
+    g.strokeRect(roomLeft, roomTop - wallH, roomW, wallH);
 
-    g.fillStyle(0x92400e, 0.9);
-    g.beginPath();
-    g.moveTo(cTop.x, cTop.y);
-    g.lineTo(cLeft.x, cLeft.y);
-    g.lineTo(cLeft.x, cLeft.y - 36);
-    g.lineTo(cTop.x, cTop.y - 36);
-    g.closePath();
-    g.fillPath();
-
-    g.fillStyle(rightWallCol, 1);
-    g.beginPath();
-    g.moveTo(cTop.x, cTop.y);
-    g.lineTo(cRight.x, cRight.y);
-    g.lineTo(cRight.x, cRight.y - wallH);
-    g.lineTo(cTop.x, cTop.y - wallH);
-    g.closePath();
-    g.fillPath();
-
+    // Subtle Side Wall Borders
     g.fillStyle(0xb45309, 0.9);
-    g.beginPath();
-    g.moveTo(cTop.x, cTop.y);
-    g.lineTo(cRight.x, cRight.y);
-    g.lineTo(cRight.x, cRight.y - 36);
-    g.lineTo(cTop.x, cTop.y - 36);
-    g.closePath();
-    g.fillPath();
+    g.fillRect(roomLeft - 8, roomTop - wallH, 8, roomH + wallH);
+    g.fillRect(roomLeft + roomW, roomTop - wallH, 8, roomH + wallH);
+    g.fillStyle(0x78350f, 1);
+    g.fillRect(roomLeft - 8, roomTop + roomH, roomW + 16, 8);
 
-    // Panoramic Window + Sunbeams
-    const winA = this.toIso(3.5, 0);
-    const winB = this.toIso(6.5, 0);
-    const winMid = this.toIso(5.0, 0);
+    // Panoramic Horizontal Window + Sunbeams
+    const winX = roomLeft + roomW * 0.38;
+    const winW = roomW * 0.24;
+    const winY = roomTop - 108;
+    const winH = 66;
     const winColor =
       this.timeOfDay === "night" ? 0x1e293b : this.timeOfDay === "sunset" ? 0xfdba74 : 0xbae6fd;
     g.fillStyle(winColor, 0.95);
-    g.beginPath();
-    g.moveTo(winA.x, winA.y - 44);
-    g.lineTo(winB.x, winB.y - 44);
-    g.lineTo(winB.x, winB.y - 122);
-    g.lineTo(winA.x, winA.y - 122);
-    g.closePath();
-    g.fillPath();
+    g.fillRect(winX, winY, winW, winH);
     g.lineStyle(4, 0x78350f, 1);
-    g.strokePath();
-    g.lineStyle(2.5, 0x78350f, 0.9);
-    g.lineBetween(winMid.x, winMid.y - 44, winMid.x, winMid.y - 122);
-    g.lineBetween(winA.x, winA.y - 83, winB.x, winB.y - 83);
+    g.strokeRect(winX, winY, winW, winH);
+    g.lineStyle(2, 0x78350f, 0.9);
+    g.lineBetween(winX + winW / 2, winY, winX + winW / 2, winY + winH);
+    g.lineBetween(winX, winY + winH / 2, winX + winW, winY + winH / 2);
 
-    // Morning Sunbeams & Sunset Long Shadows
     if (this.timeOfDay !== "night") {
-      const beamReach = this.timeOfDay === "sunset" ? 5.2 : 3.8;
-      g.fillStyle(0xfef08a, this.timeOfDay === "sunset" ? 0.2 : 0.14);
+      const beamH = this.timeOfDay === "sunset" ? 160 : 120;
+      g.fillStyle(0xfef08a, this.timeOfDay === "sunset" ? 0.18 : 0.13);
       g.beginPath();
-      g.moveTo(winA.x, winA.y);
-      g.lineTo(winB.x, winB.y);
-      const beamB = this.toIso(6.5, beamReach);
-      const beamA = this.toIso(3.5, beamReach);
-      g.lineTo(beamB.x, beamB.y);
-      g.lineTo(beamA.x, beamA.y);
+      g.moveTo(winX, roomTop);
+      g.lineTo(winX + winW, roomTop);
+      g.lineTo(winX + winW + 40, roomTop + beamH);
+      g.lineTo(winX - 40, roomTop + beamH);
       g.closePath();
       g.fillPath();
     }
 
     this.worldLayer.add(g);
 
-    // Fairy string lights with warm bloom
+    // Fairy string lights along top of back wall
     for (let i = 1; i < n; i++) {
-      const p = this.toIso(i, 0);
-      const bulb = this.add.circle(p.x, p.y - wallH + 12 + Math.sin(i) * 4, 3, 0xfef08a).setDepth(6);
+      const lx = roomLeft + (i / n) * roomW;
+      const ly = roomTop - wallH + 14 + Math.sin(i) * 4;
+      const bulb = this.add.circle(lx, ly, 3, 0xfef08a).setDepth(6);
       if (this.timeOfDay === "night") {
-        const halo = this.add.circle(bulb.x, bulb.y, 12, 0xfbbf24, 0.2).setDepth(5);
+        const halo = this.add.circle(lx, ly, 12, 0xfbbf24, 0.2).setDepth(5);
         this.worldLayer.add(halo);
       }
       this.tweens.add({
@@ -1362,8 +1334,10 @@ export class IsometricScene extends Phaser.Scene {
   }
 
   private renderDiegeticStickyNotes() {
-    const wallIso = this.toIso(0, 4.2);
-    const board = this.add.container(wallIso.x + 18, wallIso.y - 92).setDepth(8);
+    const wallIso = this.toIso(1.6, 0);
+    const board = this.add
+      .container(wallIso.x, wallIso.y - this.roomCellH / 2 - 74)
+      .setDepth(8);
 
     const cork = this.add.graphics();
     cork.fillStyle(0x92400e, 0.95);
@@ -1884,7 +1858,7 @@ export class IsometricScene extends Phaser.Scene {
       this.spawnFootstepDust(iso.x, iso.y + 4);
       soundEngine.playFootstep();
 
-      const screenDx = dx - dy;
+      const screenDx = this.viewMode === "interior" ? dx : dx - dy;
       const sprite = this.player1.list[1] as Phaser.GameObjects.Sprite;
       if (sprite && sprite.setFlipX) {
         if (screenDx < -0.005) sprite.setFlipX(true);
@@ -2163,12 +2137,30 @@ export class IsometricScene extends Phaser.Scene {
   // --- ISOMETRIC MATH HELPERS ---
 
   private toIso(gx: number, gy: number) {
+    if (this.viewMode === "interior") {
+      const n = this.getInteriorBounds().count;
+      const roomLeft = this.originX - (n * this.roomCellW) / 2;
+      const roomTop = this.originY + 30;
+      return {
+        x: roomLeft + (gx + 0.5) * this.roomCellW,
+        y: roomTop + (gy + 0.5) * this.roomCellH,
+      };
+    }
     const isoX = this.originX + (gx - gy) * (this.tileW / 2);
     const isoY = this.originY + (gx + gy) * (this.tileH / 2);
     return { x: isoX, y: isoY };
   }
 
   private fromIso(screenX: number, screenY: number) {
+    if (this.viewMode === "interior") {
+      const n = this.getInteriorBounds().count;
+      const roomLeft = this.originX - (n * this.roomCellW) / 2;
+      const roomTop = this.originY + 30;
+      return {
+        x: (screenX - roomLeft) / this.roomCellW - 0.5,
+        y: (screenY - roomTop) / this.roomCellH - 0.5,
+      };
+    }
     const adjX = screenX - this.originX;
     const adjY = screenY - this.originY;
     const x = (adjX / (this.tileW / 2) + adjY / (this.tileH / 2)) / 2;
@@ -2183,6 +2175,10 @@ export class IsometricScene extends Phaser.Scene {
     w: number,
     h: number
   ) {
+    if (this.viewMode === "interior") {
+      g.fillRect(cx - this.roomCellW / 2, cy - this.roomCellH / 2, this.roomCellW, this.roomCellH);
+      return;
+    }
     g.beginPath();
     g.moveTo(cx, cy - h / 2);
     g.lineTo(cx + w / 2, cy);
@@ -2199,6 +2195,10 @@ export class IsometricScene extends Phaser.Scene {
     w: number,
     h: number
   ) {
+    if (this.viewMode === "interior") {
+      g.strokeRect(cx - this.roomCellW / 2, cy - this.roomCellH / 2, this.roomCellW, this.roomCellH);
+      return;
+    }
     g.beginPath();
     g.moveTo(cx, cy - h / 2);
     g.lineTo(cx + w / 2, cy);
