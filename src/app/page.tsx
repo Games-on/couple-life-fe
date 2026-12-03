@@ -340,15 +340,29 @@ export default function Home() {
     }
   };
 
-  // Feed Pet
+  // Feed / Hydrate Pet
   const handleFeedPet = async () => {
     if (!couple) return;
     try {
       const updatedPet = await petService.feedPet({ coupleId: couple.id, amount: 20 });
       setPet(updatedPet);
-      showNotification("Đã cho Bé Rồng ăn no nê!");
+      phaserRef.current?.playPetCareFx("feed");
+      showNotification("Đã cho Bé Corgi ăn no nê!");
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Không thể cho thú cưng ăn";
+      showNotification(`❌ ${message}`);
+    }
+  };
+
+  const handleDrinkPet = async () => {
+    if (!couple) return;
+    try {
+      const updatedPet = await petService.feedPet({ coupleId: couple.id, amount: 15 });
+      setPet(updatedPet);
+      phaserRef.current?.playPetCareFx("drink");
+      showNotification("Đã cho Bé Corgi uống nước mát!");
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Không thể cho thú cưng uống";
       showNotification(`❌ ${message}`);
     }
   };
@@ -526,8 +540,8 @@ export default function Home() {
 
   return (
     <div className="w-screen h-screen overflow-hidden flex flex-col bg-[#0b1026] text-slate-100 font-sans select-none relative">
-      {/* YouTube Background Music Player (42vwGaFe4T8 @ 607s) */}
-      <YoutubeBgmPlayer isMuted={isMuted} videoId="42vwGaFe4T8" startSeconds={607} />
+      {/* YouTube Background Music Player (1Cvj7lMciFk) */}
+      <YoutubeBgmPlayer isMuted={isMuted} videoId="1Cvj7lMciFk" startSeconds={0} />
 
       {/* Toast Notification */}
       {notification && (
@@ -787,7 +801,7 @@ export default function Home() {
         <div className="absolute bottom-4 left-4 right-4 z-20 flex items-center justify-between gap-3 pointer-events-none">
           {/* Bottom-Left: Circular Pet Avatar + Compass Quest Icon */}
           <div className="pointer-events-auto flex items-center gap-2.5">
-            <PetCard pet={pet} onFeed={handleFeedPet} />
+            <PetCard pet={pet} onFeed={handleFeedPet} onDrink={handleDrinkPet} />
 
             <button
               onClick={() => {

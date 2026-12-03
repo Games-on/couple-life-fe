@@ -15,6 +15,26 @@ export function renderIllustratedSkyBackdrop(
   const cx = originX;
   const cy = originY + 140;
 
+  const skyKey = `sky_${timeOfDay}`;
+  if (scene.textures.exists(skyKey)) {
+    const bgImg = scene.add.image(scene.scale.width / 2, scene.scale.height / 2, skyKey);
+    const scale = Math.max(
+      (scene.scale.width * 1.35) / bgImg.width,
+      (scene.scale.height * 1.35) / bgImg.height
+    );
+    bgImg.setScale(scale).setScrollFactor(0.08).setAlpha(0.95);
+    skyLayer.add(bgImg);
+
+    const vignette = scene.add.graphics();
+    const tint =
+      timeOfDay === "night" ? 0x020617 : timeOfDay === "sunset" ? 0x4c1d95 : 0x0c4a6e;
+    vignette.fillStyle(tint, timeOfDay === "night" ? 0.22 : 0.12);
+    vignette.fillRect(-w, -h, w * 3, h * 3);
+    vignette.setScrollFactor(0.08);
+    skyLayer.add(vignette);
+    return;
+  }
+
   const g = scene.add.graphics();
 
   // 1. 64-Step Silky Multi-Stop Atmospheric Sky Gradient

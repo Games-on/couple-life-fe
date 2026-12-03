@@ -151,6 +151,9 @@ export class IsometricScene extends Phaser.Scene {
   private doorEnterBtn?: Phaser.GameObjects.Container;
   private rootWorldSprites: Phaser.GameObjects.GameObject[] = [];
   private activeHouseSprite?: Phaser.GameObjects.Image;
+  private petEntity?: Phaser.GameObjects.Container;
+  private petWanderTimer?: Phaser.Time.TimerEvent;
+  private petGrid = { x: 1.4, y: 8.6 };
 
   // Coordinate System
   private tileW = 68;
@@ -214,6 +217,10 @@ export class IsometricScene extends Phaser.Scene {
       this.load.image(`alex_${key}`, `/assets/characters/alex_${key}.png`);
       this.load.image(`sam_${key}`, `/assets/characters/sam_${key}.png`);
     }
+    this.load.image("sky_day", "/assets/sky/morning.jpg");
+    this.load.image("sky_sunset", "/assets/sky/sunset.jpg");
+    this.load.image("sky_night", "/assets/sky/night.jpg");
+    this.load.image("pet_corgi", "/assets/pet/corgi.png");
     preloadLucidePhaserIcons(this);
   }
 
@@ -542,10 +549,7 @@ export class IsometricScene extends Phaser.Scene {
   }
 
   private getExteriorBounds() {
-    if (this.houseLevel >= 4) return { min: -6, max: 16, count: 23 };
-    if (this.houseLevel === 3) return { min: -5, max: 15, count: 21 };
-    if (this.houseLevel === 2) return { min: -4, max: 14, count: 19 };
-    return { min: -3, max: 12, count: 16 };
+    return { min: -12, max: 22, count: 18 };
   }
 
   private getHouseFootprint() {
@@ -570,6 +574,34 @@ export class IsometricScene extends Phaser.Scene {
 
   private clampExteriorCollision(gx: number, gy: number): { x: number; y: number } {
     if (this.viewMode !== "exterior") return { x: gx, y: gy };
+    // Clamp within grounded rectangular lawn screen bounds
+    const horizonY = this.toIso(4.0, 3.6).y - 26;
+    const minIsoX = 60;
+    const maxIsoX = Math.max(800, this.scale.width - 60);
+    const maxIsoY = Math.max(520, this.scale.height - 56);
+
+    let iso = this.toIso(gx, gy);
+    let clamped = false;
+    if (iso.y < horizonY) {
+      iso.y = horizonY;
+      clamped = true;
+    } else if (iso.y > maxIsoY) {
+      iso.y = maxIsoY;
+      clamped = true;
+    }
+    if (iso.x < minIsoX) {
+      iso.x = minIsoX;
+      clamped = true;
+    } else if (iso.x > maxIsoX) {
+      iso.x = maxIsoX;
+      clamped = true;
+    }
+    if (clamped) {
+      const g = this.fromIso(iso.x, iso.y);
+      gx = g.x;
+      gy = g.y;
+    }
+
     const fp = this.getHouseFootprint();
     if (gx > fp.minX && gx < fp.maxX && gy > fp.minY && gy < fp.maxY) {
       const dLeft = gx - fp.minX;
@@ -616,7 +648,9 @@ export class IsometricScene extends Phaser.Scene {
     this.originY = Math.max(120, Math.round(h * 0.2));
 
     const bounds =
-      this.viewMode === "exterior" ? this.getExteriorBounds() : this.getInteriorBounds();
+      this.viewMode === "exterior"
+        ? { min: -2, max: 11, count: 15 }
+        : this.getInteriorBounds();
     const centerCoord = (bounds.min + bounds.max + 1) / 2;
     const centerIso = this.toIso(centerCoord, centerCoord);
 
@@ -753,6 +787,14 @@ export class IsometricScene extends Phaser.Scene {
     }
     this.rootWorldSprites = [];
     this.activeHouseSprite = undefined;
+    if (this.petEntity) {
+      this.petEntity.destroy();
+      this.petEntity = undefined;
+    }
+    if (this.petWanderTimer) {
+      this.petWanderTimer.destroy();
+      this.petWanderTimer = undefined;
+    }
     if (this.chimneyTimer) {
       this.chimneyTimer.destroy();
       this.chimneyTimer = undefined;
@@ -878,98 +920,48 @@ export class IsometricScene extends Phaser.Scene {
 
   private drawFloatingIslandBase(minX: number, maxX: number, minY: number, maxY: number) {
     const g = this.add.graphics().setDepth(0);
+    const houseCenter = this.toIso(4.0, 3.6);
+    const horizonY = houseCenter.y - 36;
+    const lawnLeft = -1600;
+    const lawnWidth = 4400;
+    const lawnHeight = 1400;
 
-    // Floating Satellite Stone/Moss Islets in Sky (outside yard bounds)
-    const islets = [
-      { gx: minX - 2.6, gy: 4.5, w: 72, h: 36 },
-      { gx: maxX + 3.2, gy: 3.5, w: 84, h: 42 },
-      { gx: 4.5, gy: maxY + 3.2, w: 62, h: 31 },
-    ];
-    islets.forEach((isl) => {
-      const p = this.toIso(isl.gx, isl.gy);
-      g.fillStyle(0x4a3525, 0.9);
-      g.fillTriangle(p.x - isl.w / 2, p.y, p.x + isl.w / 2, p.y, p.x, p.y + 28);
-      g.fillStyle(this.timeOfDay === "night" ? 0x1a4731 : 0x38a169, 0.95);
-      this.fillIsoDiamond(g, p.x, p.y, isl.w, isl.h);
-    });
+    // Grounded Rectangular Lawn Base stretching edge-to-edge below the horizon
+    const baseGrass =
+      this.timeOfDay === "night" ? 0x153a28 : this.timeOfDay === "sunset" ? 0x2f855a : 0x38a169;
+    const altGrass =
+      this.timeOfDay === "night" ? 0x1a4731 : this.timeOfDay === "sunset" ? 0x38a169 : 0x48bb78;
 
-    // Multi-layered Rocky Cliff & Soil Edge underneath main island
-    const leftC = this.toIso(minX, maxY + 1);
-    const bottomC = this.toIso(maxX + 1, maxY + 1);
-    const rightC = this.toIso(maxX + 1, minY);
+    g.fillStyle(baseGrass, 1);
+    g.fillRect(lawnLeft, horizonY, lawnWidth, lawnHeight);
 
-    // Top soil rim (20px)
-    g.fillStyle(0x5c4033, 1);
-    g.beginPath();
-    g.moveTo(leftC.x, leftC.y);
-    g.lineTo(bottomC.x, bottomC.y);
-    g.lineTo(bottomC.x, bottomC.y + 20);
-    g.lineTo(leftC.x, leftC.y + 20);
-    g.closePath();
-    g.fillPath();
+    // Subtle mowed rectangular grass strips across the ground
+    const stripeH = 38;
+    for (let sy = horizonY; sy < horizonY + 860; sy += stripeH * 2) {
+      g.fillStyle(altGrass, 0.35);
+      g.fillRect(lawnLeft, sy, lawnWidth, stripeH);
+    }
 
-    g.fillStyle(0x7c5841, 1);
-    g.beginPath();
-    g.moveTo(bottomC.x, bottomC.y);
-    g.lineTo(rightC.x, rightC.y);
-    g.lineTo(rightC.x, rightC.y + 20);
-    g.lineTo(bottomC.x, bottomC.y + 20);
-    g.closePath();
-    g.fillPath();
+    // Horizon earth border & cozy wooden backyard fence
+    g.fillStyle(0x1e293b, 0.35);
+    g.fillRect(lawnLeft, horizonY - 4, lawnWidth, 6);
+    for (let fx = lawnLeft + 40; fx < lawnLeft + lawnWidth; fx += 44) {
+      g.fillStyle(0x78350f, 0.9);
+      g.fillRect(fx - 3, horizonY - 18, 6, 18);
+      g.fillStyle(0x92400e, 0.9);
+      g.fillRect(fx - 22, horizonY - 13, 44, 4);
+    }
 
-    // Lower stone bedrock (24px)
-    g.fillStyle(0x334155, 1);
-    g.beginPath();
-    g.moveTo(leftC.x + 12, leftC.y + 20);
-    g.lineTo(bottomC.x, bottomC.y + 20);
-    g.lineTo(bottomC.x, bottomC.y + 44);
-    g.lineTo(leftC.x + 28, leftC.y + 38);
-    g.closePath();
-    g.fillPath();
-
-    g.fillStyle(0x475569, 1);
-    g.beginPath();
-    g.moveTo(bottomC.x, bottomC.y + 20);
-    g.lineTo(rightC.x - 12, rightC.y + 20);
-    g.lineTo(rightC.x - 28, rightC.y + 38);
-    g.lineTo(bottomC.x, bottomC.y + 44);
-    g.closePath();
-    g.fillPath();
-
-    // Grass Lawn Tiles + Garden Pathway
-    for (let x = minX; x <= maxX; x++) {
-      for (let y = minY; y <= maxY; y++) {
+    // Stone Garden Pathway from front door into the front lawn
+    for (let y = 7; y <= maxY - 2; y++) {
+      for (let x = 4; x <= 5; x++) {
         const iso = this.toIso(x, y);
-        const isChecker = (x + y) % 2 === 0;
-        const grassCol =
-          this.timeOfDay === "night"
-            ? isChecker
-              ? 0x1a4731
-              : 0x153a28
-            : isChecker
-            ? 0x48bb78
-            : 0x38a169;
-        g.fillStyle(grassCol, 0.97);
-        this.fillIsoDiamond(g, iso.x, iso.y, this.tileW + 1, this.tileH + 1);
-
-        if (x >= 4 && x <= 5 && y >= 7) {
-          g.fillStyle(0xcbd5e0, 0.85);
-          this.fillIsoDiamond(g, iso.x, iso.y + 3, this.tileW * 0.65, this.tileH * 0.65);
-        }
+        g.fillStyle(0xcbd5e0, 0.88);
+        this.fillIsoDiamond(g, iso.x, iso.y + 3, this.tileW * 0.65, this.tileH * 0.65);
       }
     }
 
-    // Low Wooden Perimeter Fence along front edges (y=11 & x=11)
-    for (let fx = minX; fx <= maxX; fx += 2) {
-      if (fx >= 4 && fx <= 5) continue; // Pathway opening
-      const fp = this.toIso(fx, maxY + 0.6);
-      g.fillStyle(0x78350f, 1);
-      g.fillRect(fp.x - 3, fp.y - 16, 6, 16);
-      g.fillStyle(0x92400e, 1);
-      g.fillRect(fp.x - 18, fp.y - 12, 36, 4);
-    }
-
-    // Corner Garden Lanterns with Warm Night/Sunset Glow
+    // Garden Lanterns with Warm Night/Sunset Glow
     const lanternPositions = [
       this.toIso(3.5, 11.2),
       this.toIso(6.5, 11.2),
@@ -1217,8 +1209,6 @@ export class IsometricScene extends Phaser.Scene {
       if ((inv.floorNumber ?? 1) !== this.currentFloor) continue;
       this.renderPlacedFurniture(inv);
     }
-
-    this.drawGardenPetCorner(n - 1.8, n - 1.8);
   }
 
   private getInteriorTileStyle(
@@ -1544,60 +1534,156 @@ export class IsometricScene extends Phaser.Scene {
   // --- PET NEST WITH VISUAL HATCHING PROGRESS ---
 
   private drawGardenPetCorner(gx: number, gy: number) {
-    const iso = this.toIso(gx, gy);
-    const cont = this.add.container(iso.x, iso.y + 8).setDepth(gx + gy + 12);
+    const matIso = this.toIso(gx, gy);
+    const matCont = this.add.container(matIso.x, matIso.y + 8).setDepth(gx + gy + 6);
 
-    const g = this.add.graphics();
-    g.fillStyle(0x000000, 0.25);
-    g.fillEllipse(0, 12, 54, 24);
-    g.fillStyle(0x6d28d9, 0.92);
-    g.fillEllipse(0, 8, 48, 22);
-    g.fillStyle(0xa78bfa, 0.85);
-    g.fillEllipse(0, 6, 38, 16);
-    cont.add(g);
+    // Cozy Pet Mat + Food & Water Bowls
+    const matG = this.add.graphics();
+    matG.fillStyle(0x000000, 0.2);
+    matG.fillEllipse(0, 10, 56, 24);
+    matG.fillStyle(0xf59e0b, 0.9);
+    matG.fillEllipse(0, 6, 48, 20);
+    matG.fillStyle(0xfef3c7, 0.9);
+    matG.fillEllipse(0, 5, 38, 15);
+    // Food bowl (left) + Water bowl (right)
+    matG.fillStyle(0xf43f5e, 1);
+    matG.fillEllipse(-11, 5, 11, 6);
+    matG.fillStyle(0x92400e, 1);
+    matG.fillEllipse(-11, 4, 7, 3.5);
+    matG.fillStyle(0x0ea5e9, 1);
+    matG.fillEllipse(11, 5, 11, 6);
+    matG.fillStyle(0xbae6fd, 1);
+    matG.fillEllipse(11, 4, 7, 3.5);
+    matCont.add(matG);
+    this.worldLayer.add(matCont);
 
-    const isEgg = !this.pet || this.pet.stage === "EGG";
-    const petIconKey = isEgg ? "icon_egg" : this.pet?.stage === "ADULT" ? "icon_flame" : "icon_sparkles";
-    const petSprite = this.add.image(0, -10, petIconKey).setDisplaySize(26, 26);
+    // Roaming Cheerful Corgi Pet on root scene for proper depth-sorting
+    this.petGrid = { x: gx + 0.6, y: gy + 0.4 };
+    const startIso = this.toIso(this.petGrid.x, this.petGrid.y);
+    const petCont = this.add.container(startIso.x, startIso.y + 6);
+    this.applyCharacterDepthAndOcclusion(petCont, this.petGrid.x, this.petGrid.y);
+
+    const petShadow = this.add.graphics();
+    petShadow.fillStyle(0x000000, 0.25);
+    petShadow.fillEllipse(0, 4, 34, 12);
+    petCont.add(petShadow);
+
+    const petSprite = this.textures.exists("pet_corgi")
+      ? this.add.image(0, 2, "pet_corgi").setOrigin(0.5, 0.9).setScale(0.115)
+      : this.add.image(0, -12, "icon_sparkles").setDisplaySize(28, 28);
+
+    // Subtle cheerful breathing bounce
     this.tweens.add({
       targets: petSprite,
-      y: -15,
-      duration: 1200,
+      scaleY: petSprite.scaleY * 1.05,
+      duration: 600,
       yoyo: true,
       repeat: -1,
       ease: "Sine.easeInOut",
     });
 
-    // Visual Hatching Progress Bar right above nest
-    const goal = isEgg ? 7 : 21;
-    const prog = this.pet?.streakProgress ?? 0;
-    const pct = Math.min(1, prog / goal);
+    const hungerPct = Math.max(0, Math.min(100, this.pet?.hunger ?? 100));
     const barG = this.add.graphics();
     barG.fillStyle(0x0f172a, 0.85);
-    barG.fillRoundedRect(-20, -34, 40, 6, 3);
-    barG.fillStyle(0xf472b6, 1);
-    barG.fillRoundedRect(-19, -33, Math.max(4, Math.round(38 * pct)), 4, 2);
+    barG.fillRoundedRect(-18, -56, 36, 5, 2.5);
+    barG.fillStyle(hungerPct > 40 ? 0xfbbf24 : 0xf43f5e, 1);
+    barG.fillRoundedRect(-17, -55, Math.max(4, Math.round(34 * (hungerPct / 100))), 3, 1.5);
 
-    cont.setSize(56, 52);
-    cont.setInteractive({ useHandCursor: true });
-    cont.on("pointerover", () => this.showHoverPill(iso.x, iso.y - 38, "icon_egg", `${prog}/${goal}d`));
-    cont.on("pointerout", () => this.hideHoverPill());
-    cont.on("pointerdown", () => {
-      soundEngine.playEggTap();
-      // Wobble Egg Shake Animation
-      this.tweens.add({
-        targets: petSprite,
-        angle: { from: -14, to: 14 },
-        duration: 85,
-        yoyo: true,
-        repeat: 3,
-        onComplete: () => petSprite.setAngle(0),
-      });
+    petCont.add([petSprite, barG]);
+    petCont.setSize(52, 52);
+    petCont.setInteractive({ useHandCursor: true });
+    petCont.on("pointerdown", () => {
+      soundEngine.playPop();
+      this.playPetCareFx("feed");
       this.callbacks?.onInteractPet?.();
     });
 
-    cont.add([petSprite, barG]);
-    this.worldLayer.add(cont);
+    this.petEntity = petCont;
+
+    // Autonomous cheerful wandering around the yard / room
+    this.petWanderTimer = this.time.addEvent({
+      delay: 2600,
+      loop: true,
+      callback: () => {
+        if (!this.petEntity || !this.isReady) return;
+        const bounds =
+          this.viewMode === "exterior" ? this.getExteriorBounds() : this.getInteriorBounds();
+        const minB = bounds.min + 0.8;
+        const maxB = bounds.max - 0.8;
+
+        const rawTx = Phaser.Math.Clamp(
+          this.petGrid.x + Phaser.Math.FloatBetween(-2.6, 2.6),
+          minB,
+          maxB
+        );
+        const rawTy = Phaser.Math.Clamp(
+          this.petGrid.y + Phaser.Math.FloatBetween(-2.6, 2.6),
+          minB,
+          maxB
+        );
+        const safe = this.clampExteriorCollision(rawTx, rawTy);
+        const sx = this.petGrid.x;
+        const sy = this.petGrid.y;
+        const screenDx = safe.x - sx - (safe.y - sy);
+        if ("setFlipX" in petSprite && typeof petSprite.setFlipX === "function") {
+          if (screenDx < -0.05) petSprite.setFlipX(false);
+          else if (screenDx > 0.05) petSprite.setFlipX(true);
+        }
+
+        this.tweens.addCounter({
+          from: 0,
+          to: 1,
+          duration: 950,
+          ease: "Sine.easeInOut",
+          onUpdate: (tw) => {
+            if (!this.petEntity) return;
+            const t = tw.getValue() || 0;
+            const cx = Phaser.Math.Linear(sx, safe.x, t);
+            const cy = Phaser.Math.Linear(sy, safe.y, t);
+            this.petGrid = { x: cx, y: cy };
+            const iso = this.toIso(cx, cy);
+            const hop = Math.abs(Math.sin(t * Math.PI * 4)) * -7;
+            this.petEntity.setPosition(iso.x, iso.y + 6 + hop);
+            this.petEntity.setDepth(cx + cy + 30);
+          },
+        });
+      },
+    });
+  }
+
+  public playPetCareFx(mode: "feed" | "drink") {
+    if (!this.petEntity) return;
+    const baseY = this.petEntity.y;
+    this.tweens.add({
+      targets: this.petEntity,
+      y: baseY - 14,
+      duration: 180,
+      yoyo: true,
+      repeat: 1,
+      ease: "Quad.easeOut",
+    });
+
+    const label = mode === "feed" ? "+20% 🍖" : "+15% 💧";
+    const color = mode === "feed" ? "#fde047" : "#7dd3fc";
+    const txt = this.add
+      .text(this.petEntity.x, this.petEntity.y - 62, label, {
+        fontSize: "13px",
+        fontStyle: "bold",
+        color,
+        stroke: "#0f172a",
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setDepth(400);
+    this.fxLayer.add(txt);
+    this.tweens.add({
+      targets: txt,
+      y: txt.y - 34,
+      alpha: 0,
+      duration: 1200,
+      ease: "Cubic.easeOut",
+      onComplete: () => txt.destroy(),
+    });
   }
 
   // --- FLOATING UI HELPERS ---

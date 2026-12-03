@@ -17,6 +17,7 @@ export interface PhaserCanvasHandle {
   updatePartnerPosition: (data: PositionSync) => void;
   showSpeechBubble: (chat: ChatMessage) => void;
   playGoldRewardFx: (goldAmount: number) => void;
+  playPetCareFx: (mode: "feed" | "drink") => void;
   adjustZoom: (delta: number) => void;
   resetCamera: () => void;
 }
@@ -91,6 +92,9 @@ export default function PhaserCanvas({
     },
     playGoldRewardFx: (goldAmount: number) => {
       sceneRef.current?.playGoldRewardFx(goldAmount);
+    },
+    playPetCareFx: (mode: "feed" | "drink") => {
+      sceneRef.current?.playPetCareFx(mode);
     },
     adjustZoom: (delta: number) => {
       sceneRef.current?.adjustZoom(delta);
