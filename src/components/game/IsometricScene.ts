@@ -148,6 +148,9 @@ export class IsometricScene extends Phaser.Scene {
   private coupleHeartBtn?: Phaser.GameObjects.Container;
   private chimneyTimer?: Phaser.Time.TimerEvent;
   private carFxContainer?: Phaser.GameObjects.Container;
+  private doorEnterBtn?: Phaser.GameObjects.Container;
+  private rootWorldSprites: Phaser.GameObjects.GameObject[] = [];
+  private activeHouseSprite?: Phaser.GameObjects.Image;
 
   // Coordinate System
   private tileW = 68;
@@ -231,6 +234,7 @@ export class IsometricScene extends Phaser.Scene {
 
     this.coupleHeartBtn = this.createCoupleHeartButton().setVisible(false);
     this.proximityTooltip = this.createProximityTooltip().setVisible(false);
+    this.doorEnterBtn = this.createDoorEnterButton().setVisible(false);
 
     this.centerScene(this.scale.width, this.scale.height);
     this.renderSkyBackdrop();
@@ -538,10 +542,71 @@ export class IsometricScene extends Phaser.Scene {
   }
 
   private getExteriorBounds() {
-    if (this.houseLevel >= 4) return { min: -5, max: 14, count: 20 };
-    if (this.houseLevel === 3) return { min: -4, max: 13, count: 18 };
-    if (this.houseLevel === 2) return { min: -3, max: 12, count: 16 };
-    return { min: -2, max: 11, count: 14 };
+    if (this.houseLevel >= 4) return { min: -6, max: 16, count: 23 };
+    if (this.houseLevel === 3) return { min: -5, max: 15, count: 21 };
+    if (this.houseLevel === 2) return { min: -4, max: 14, count: 19 };
+    return { min: -3, max: 12, count: 16 };
+  }
+
+  private getHouseFootprint() {
+    if (this.houseLevel >= 4) {
+      return { minX: 0.4, maxX: 7.4, minY: 0.2, maxY: 6.5, doorX: 3.9, doorY: 7.1 };
+    }
+    if (this.houseLevel === 3) {
+      return { minX: 0.9, maxX: 6.9, minY: 0.6, maxY: 6.1, doorX: 3.9, doorY: 6.7 };
+    }
+    if (this.houseLevel === 2) {
+      return { minX: 1.3, maxX: 6.6, minY: 1.0, maxY: 5.8, doorX: 4.0, doorY: 6.4 };
+    }
+    return { minX: 1.8, maxX: 6.2, minY: 1.4, maxY: 5.5, doorX: 4.0, doorY: 6.1 };
+  }
+
+  private getExteriorCarPos() {
+    if (this.houseLevel >= 4) return { gx: 7.8, gy: 2.8, scaleWidth: 108 };
+    if (this.houseLevel === 3) return { gx: 7.4, gy: 3.2, scaleWidth: 112 };
+    if (this.houseLevel === 2) return { gx: 7.0, gy: 4.4, scaleWidth: 118 };
+    return { gx: 6.5, gy: 4.8, scaleWidth: 118 };
+  }
+
+  private clampExteriorCollision(gx: number, gy: number): { x: number; y: number } {
+    if (this.viewMode !== "exterior") return { x: gx, y: gy };
+    const fp = this.getHouseFootprint();
+    if (gx > fp.minX && gx < fp.maxX && gy > fp.minY && gy < fp.maxY) {
+      const dLeft = gx - fp.minX;
+      const dRight = fp.maxX - gx;
+      const dTop = gy - fp.minY;
+      const dBottom = fp.maxY - gy;
+      const minD = Math.min(dLeft, dRight, dTop, dBottom);
+      if (minD === dBottom) return { x: gx, y: fp.maxY };
+      if (minD === dTop) return { x: gx, y: fp.minY };
+      if (minD === dLeft) return { x: fp.minX, y: gy };
+      return { x: fp.maxX, y: gy };
+    }
+    return { x: gx, y: gy };
+  }
+
+  private applyCharacterDepthAndOcclusion(
+    container: Phaser.GameObjects.Container,
+    gx: number,
+    gy: number
+  ) {
+    container.setDepth(gx + gy + 30);
+    if (this.viewMode === "exterior") {
+      const fp = this.getHouseFootprint();
+      const isBehindHouse =
+        gx + gy < 4.0 + 3.6 + 0.6 &&
+        gx >= fp.minX - 2.2 &&
+        gx <= fp.maxX + 1.4 &&
+        gy >= fp.minY - 2.2 &&
+        gy <= fp.maxY + 1.4;
+      container.setAlpha(isBehindHouse ? 0.45 : 1);
+      if (container === this.player1 && this.activeHouseSprite) {
+        this.activeHouseSprite.setAlpha(isBehindHouse ? 0.82 : 1);
+      }
+    } else {
+      container.setAlpha(1);
+      if (this.activeHouseSprite) this.activeHouseSprite.setAlpha(1);
+    }
   }
 
   // --- LAYOUT & EDGE-TO-EDGE CAMERA FIT ---
@@ -572,23 +637,32 @@ export class IsometricScene extends Phaser.Scene {
     if (!this.player1 || !this.player2) return;
     const p1Iso = this.toIso(this.p1Grid.x, this.p1Grid.y);
     this.player1.setPosition(p1Iso.x, p1Iso.y);
-    this.player1.setDepth(this.p1Grid.x + this.p1Grid.y + 30);
+    this.applyCharacterDepthAndOcclusion(this.player1, this.p1Grid.x, this.p1Grid.y);
     this.p1Screen = { x: p1Iso.x, y: p1Iso.y };
 
     const p2Iso = this.toIso(this.p2TargetGrid.x, this.p2TargetGrid.y);
     this.player2.setPosition(p2Iso.x, p2Iso.y);
-    this.player2.setDepth(this.p2TargetGrid.x + this.p2TargetGrid.y + 30);
+    this.applyCharacterDepthAndOcclusion(
+      this.player2,
+      this.p2TargetGrid.x,
+      this.p2TargetGrid.y
+    );
     this.p2Screen = { x: p2Iso.x, y: p2Iso.y };
+    this.checkProximityTriggers(this.p1Grid.x, this.p1Grid.y);
   }
 
   // --- SMOOTH WALK + JUICE ---
 
   private walkPlayerTo(gx: number, gy: number, onArrive?: () => void) {
     this.lastActionTime = this.time.now;
+    const clampedTarget = this.clampExteriorCollision(gx, gy);
+    const targetX = clampedTarget.x;
+    const targetY = clampedTarget.y;
+
     const startX = this.p1Grid.x;
     const startY = this.p1Grid.y;
-    const dx = gx - startX;
-    const dy = gy - startY;
+    const dx = targetX - startX;
+    const dy = targetY - startY;
     const dist = Math.hypot(dx, dy);
     const duration = Phaser.Math.Clamp(dist * 160, 180, 750);
 
@@ -606,20 +680,22 @@ export class IsometricScene extends Phaser.Scene {
       ease: "Sine.easeInOut",
       onUpdate: (tween) => {
         const t = tween.getValue() || 0;
-        const cx = Phaser.Math.Linear(startX, gx, t);
-        const cy = Phaser.Math.Linear(startY, gy, t);
-        this.p1Grid = { x: cx, y: cy };
-        const iso = this.toIso(cx, cy);
+        const rawX = Phaser.Math.Linear(startX, targetX, t);
+        const rawY = Phaser.Math.Linear(startY, targetY, t);
+        const safe = this.clampExteriorCollision(rawX, rawY);
+        this.p1Grid = { x: safe.x, y: safe.y };
+        const iso = this.toIso(safe.x, safe.y);
         const hop = Math.abs(Math.sin(t * Math.PI * 3)) * -4;
         this.player1.setPosition(iso.x, iso.y + hop);
-        this.player1.setDepth(cx + cy + 30);
+        this.applyCharacterDepthAndOcclusion(this.player1, safe.x, safe.y);
         this.spawnFootstepDust(iso.x, iso.y + 4);
         soundEngine.playFootstep();
       },
       onComplete: () => {
-        this.p1Grid = { x: gx, y: gy };
-        this.callbacks?.onLocalMove?.(gx, gy, "walk");
-        this.checkProximityTriggers(gx, gy);
+        this.p1Grid = { x: targetX, y: targetY };
+        this.applyCharacterDepthAndOcclusion(this.player1, targetX, targetY);
+        this.callbacks?.onLocalMove?.(targetX, targetY, "walk");
+        this.checkProximityTriggers(targetX, targetY);
         onArrive?.();
       },
     });
@@ -672,6 +748,11 @@ export class IsometricScene extends Phaser.Scene {
   private renderWorld() {
     this.worldLayer.removeAll(true);
     this.fxLayer.removeAll(true);
+    for (const obj of this.rootWorldSprites) {
+      obj.destroy();
+    }
+    this.rootWorldSprites = [];
+    this.activeHouseSprite = undefined;
     if (this.chimneyTimer) {
       this.chimneyTimer.destroy();
       this.chimneyTimer = undefined;
@@ -729,40 +810,19 @@ export class IsometricScene extends Phaser.Scene {
       const targetWidth =
         this.houseLevel >= 4 ? 575 : this.houseLevel === 3 ? 535 : this.houseLevel === 2 ? 495 : 435;
       houseImg.setScale(targetWidth / houseImg.width);
-      houseImg.setDepth(12);
-
-      // Doorway subtle Lucide DoorOpen portal icon on hover
-      const doorPortal = this.add.container(houseCenter.x + 12, houseCenter.y + 18).setDepth(18);
-      const portalGlow = this.add.circle(0, 0, 16, 0xfef08a, 0.22);
-      const portalIcon = this.add.image(0, 0, "icon_door").setDisplaySize(18, 18).setAlpha(0.85);
-      doorPortal.add([portalGlow, portalIcon]);
-      this.worldLayer.add(doorPortal);
-
-      houseImg.setInteractive({ useHandCursor: true });
-      houseImg.on("pointerover", () => {
-        portalGlow.setFillStyle(0xf472b6, 0.65);
-        portalIcon.setDisplaySize(22, 22).setAlpha(1);
-      });
-      houseImg.on("pointerout", () => {
-        portalGlow.setFillStyle(0xfef08a, 0.22);
-        portalIcon.setDisplaySize(18, 18).setAlpha(0.85);
-      });
-      houseImg.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
-        if (pointer.rightButtonDown()) return;
-        soundEngine.playPop();
-        this.callbacks?.onEnterInterior?.();
-      });
-
-      this.worldLayer.add(houseImg);
+      // Isometric depth of house center (4.0, 3.6) on root scene so characters behind render behind the building
+      houseImg.setDepth(4.0 + 3.6 + 30);
+      this.activeHouseSprite = houseImg;
+      this.rootWorldSprites.push(houseImg);
 
       if (this.timeOfDay !== "day") {
         const winGlow = this.add
           .circle(houseCenter.x - 45, houseCenter.y - 60, 75, 0xfbbf24, this.timeOfDay === "night" ? 0.24 : 0.14)
-          .setDepth(13);
+          .setDepth(38);
         const porchGlow = this.add
           .circle(houseCenter.x + 15, houseCenter.y + 15, 55, 0xf59e0b, this.timeOfDay === "night" ? 0.28 : 0.15)
-          .setDepth(13);
-        this.worldLayer.add([winGlow, porchGlow]);
+          .setDepth(38);
+        this.rootWorldSprites.push(winGlow, porchGlow);
       }
 
       const smokeOrigin = {
@@ -776,53 +836,54 @@ export class IsometricScene extends Phaser.Scene {
       });
     }
 
-    // Parked Vehicle with Soft Drop Shadow (Positioned cleanly at right driveway based on houseLevel)
+    // Parked Vehicle with Soft Drop Shadow tucked cleanly into the house garage/driveway
     const carKey = mapAssetUrlToKey(this.carAssetUrl);
     if (carKey && this.textures.exists(carKey)) {
-      const carGx = this.houseLevel >= 4 ? 10.5 : this.houseLevel === 3 ? 9.8 : 8.8;
-      const carGy = 6.2;
-      const carIso = this.toIso(carGx, carGy);
+      const carPos = this.getExteriorCarPos();
+      const carIso = this.toIso(carPos.gx, carPos.gy);
 
       const padG = this.add.graphics().setDepth(3);
-      padG.fillStyle(0x334155, 0.88);
-      this.fillIsoDiamond(padG, carIso.x, carIso.y - 14, 150, 75);
+      padG.fillStyle(0x334155, 0.85);
+      this.fillIsoDiamond(padG, carIso.x, carIso.y - 10, 128, 64);
       padG.lineStyle(2, 0x94a3b8, 0.45);
-      this.strokeIsoDiamond(padG, carIso.x, carIso.y - 14, 150, 75);
+      this.strokeIsoDiamond(padG, carIso.x, carIso.y - 10, 128, 64);
       padG.fillStyle(0x000000, 0.28);
-      padG.fillEllipse(carIso.x, carIso.y - 4, 110, 42);
+      padG.fillEllipse(carIso.x, carIso.y - 2, 92, 34);
       this.worldLayer.add(padG);
 
-      this.carFxContainer = this.add.container(carIso.x, carIso.y + 12).setDepth(21);
-      this.worldLayer.add(this.carFxContainer);
+      this.carFxContainer = this.add
+        .container(carIso.x, carIso.y + 10)
+        .setDepth(carPos.gx + carPos.gy + 31);
+      this.rootWorldSprites.push(this.carFxContainer);
 
-      const carImg = this.add.image(carIso.x, carIso.y + 12, carKey);
+      const carImg = this.add.image(carIso.x, carIso.y + 10, carKey);
       carImg.setOrigin(0.5, 0.85);
       const isMoto = carKey.startsWith("moto_");
-      carImg.setScale((isMoto ? 82 : 148) / carImg.width);
-      carImg.setDepth(20);
+      carImg.setScale((isMoto ? 74 : carPos.scaleWidth) / carImg.width);
+      carImg.setDepth(carPos.gx + carPos.gy + 30);
       carImg.setInteractive({ useHandCursor: true });
       carImg.on("pointerover", () => this.showHoverPill(carIso.x, carIso.y - 52, "icon_car"));
       carImg.on("pointerout", () => this.hideHoverPill());
       carImg.on("pointerdown", () => {
         this.playSquashAndStretch(carImg);
-        this.playCarStartFx(carIso.x, carIso.y + 12);
+        this.playCarStartFx(carIso.x, carIso.y + 10);
         soundEngine.playPop();
         this.callbacks?.onInteractCar?.();
       });
-      this.worldLayer.add(carImg);
+      this.rootWorldSprites.push(carImg);
     }
 
-    this.drawGardenPetCorner(1.2, 8.0);
+    this.drawGardenPetCorner(1.2, 8.6);
   }
 
   private drawFloatingIslandBase(minX: number, maxX: number, minY: number, maxY: number) {
     const g = this.add.graphics().setDepth(0);
 
-    // Floating Satellite Stone/Moss Islets in Sky
+    // Floating Satellite Stone/Moss Islets in Sky (outside yard bounds)
     const islets = [
-      { gx: -4.2, gy: 4.5, w: 72, h: 36 },
-      { gx: 13.5, gy: 3.5, w: 84, h: 42 },
-      { gx: 4.5, gy: 13.8, w: 62, h: 31 },
+      { gx: minX - 2.6, gy: 4.5, w: 72, h: 36 },
+      { gx: maxX + 3.2, gy: 3.5, w: 84, h: 42 },
+      { gx: 4.5, gy: maxY + 3.2, w: 62, h: 31 },
     ];
     islets.forEach((isl) => {
       const p = this.toIso(isl.gx, isl.gy);
@@ -1709,13 +1770,16 @@ export class IsometricScene extends Phaser.Scene {
       const minB = walkBounds.min + 0.3;
       const maxB = walkBounds.max - 0.3;
 
-      const nextX = Phaser.Math.Clamp(this.p1Grid.x + dx, minB, maxB);
-      const nextY = Phaser.Math.Clamp(this.p1Grid.y + dy, minB, maxB);
+      const rawX = Phaser.Math.Clamp(this.p1Grid.x + dx, minB, maxB);
+      const rawY = Phaser.Math.Clamp(this.p1Grid.y + dy, minB, maxB);
+      const safe = this.clampExteriorCollision(rawX, rawY);
+      const nextX = safe.x;
+      const nextY = safe.y;
       this.p1Grid = { x: nextX, y: nextY };
 
       const iso = this.toIso(nextX, nextY);
       this.player1.setPosition(iso.x, iso.y + bounce);
-      this.player1.setDepth(nextX + nextY + 30);
+      this.applyCharacterDepthAndOcclusion(this.player1, nextX, nextY);
       this.spawnFootstepDust(iso.x, iso.y + 4);
       soundEngine.playFootstep();
 
@@ -1735,7 +1799,11 @@ export class IsometricScene extends Phaser.Scene {
       this.p2Screen.x = Phaser.Math.Linear(this.player2.x, targetIso.x, 0.12);
       this.p2Screen.y = Phaser.Math.Linear(this.player2.y, targetIso.y, 0.12);
       this.player2.setPosition(this.p2Screen.x, this.p2Screen.y);
-      this.player2.setDepth(this.p2TargetGrid.x + this.p2TargetGrid.y + 30);
+      this.applyCharacterDepthAndOcclusion(
+        this.player2,
+        this.p2TargetGrid.x,
+        this.p2TargetGrid.y
+      );
     }
 
     // Couple Interaction Heart Button (< 80px distance)
@@ -1790,22 +1858,68 @@ export class IsometricScene extends Phaser.Scene {
     return container;
   }
 
+  private createDoorEnterButton(): Phaser.GameObjects.Container {
+    const container = this.add.container(0, 0).setDepth(998);
+    const bg = this.add.graphics();
+    bg.fillStyle(0x0f172a, 0.92);
+    bg.lineStyle(2, 0xf472b6, 0.95);
+    bg.fillRoundedRect(-52, -17, 104, 34, 17);
+    bg.strokeRoundedRect(-52, -17, 104, 34, 17);
+
+    const icon = this.add.image(-30, 0, "icon_door").setDisplaySize(16, 16);
+    const txt = this.add
+      .text(10, 0, "Vào nhà", {
+        fontSize: "12px",
+        fontFamily: "system-ui, -apple-system, sans-serif",
+        color: "#fdf2f8",
+        fontStyle: "bold",
+      })
+      .setOrigin(0.5);
+
+    const hit = this.add
+      .zone(0, 0, 104, 34)
+      .setInteractive({ useHandCursor: true })
+      .on("pointerdown", (pointer: Phaser.Input.Pointer) => {
+        if (pointer.rightButtonDown()) return;
+        soundEngine.playPop();
+        this.callbacks?.onEnterInterior?.();
+      });
+
+    container.add([bg, icon, txt, hit]);
+    return container;
+  }
+
   private checkProximityTriggers(gx: number, gy: number) {
     if (!this.proximityTooltip) return;
 
     if (this.viewMode === "exterior") {
-      const distPet = Phaser.Math.Distance.Between(gx, gy, 1.2, 8.0);
-      const distCar = Phaser.Math.Distance.Between(gx, gy, 8.8, 6.2);
-      if (distPet < 1.8) {
-        this.showProximity("PET", "[E] Pet", 1.2, 8.0);
-      } else if (distCar < 2.2) {
-        this.showProximity("CAR", "[E] Xe", 8.8, 6.2);
-      } else {
-        this.currentProximity = null;
+      const fp = this.getHouseFootprint();
+      const carPos = this.getExteriorCarPos();
+      const distDoor = Phaser.Math.Distance.Between(gx, gy, fp.doorX, fp.doorY);
+      const distPet = Phaser.Math.Distance.Between(gx, gy, 1.2, 8.6);
+      const distCar = Phaser.Math.Distance.Between(gx, gy, carPos.gx, carPos.gy);
+
+      if (distDoor <= 2.4 && this.doorEnterBtn) {
+        const doorIso = this.toIso(fp.doorX, fp.doorY);
+        this.doorEnterBtn.setPosition(doorIso.x, doorIso.y - 68);
+        this.doorEnterBtn.setVisible(true);
+        this.currentProximity = "DOOR";
         this.proximityTooltip.setVisible(false);
+      } else {
+        this.doorEnterBtn?.setVisible(false);
+        if (distPet < 1.8) {
+          this.showProximity("PET", "[E] Pet", 1.2, 8.6);
+        } else if (distCar < 2.2) {
+          this.showProximity("CAR", "[E] Xe", carPos.gx, carPos.gy);
+        } else {
+          this.currentProximity = null;
+          this.proximityTooltip.setVisible(false);
+        }
       }
       return;
     }
+
+    this.doorEnterBtn?.setVisible(false);
 
     const deskItem = this.placedDecor.find(
       (d) => d.gridX !== null && d.gridY !== null && d.item.assetUrl.includes("desk")
@@ -1835,7 +1949,8 @@ export class IsometricScene extends Phaser.Scene {
   }
 
   private triggerInteraction() {
-    if (this.currentProximity === "DESK") this.callbacks?.onInteractDesk?.();
+    if (this.currentProximity === "DOOR") this.callbacks?.onEnterInterior?.();
+    else if (this.currentProximity === "DESK") this.callbacks?.onInteractDesk?.();
     else if (this.currentProximity === "PET") this.callbacks?.onInteractPet?.();
     else if (this.currentProximity === "CAR") this.callbacks?.onInteractCar?.();
   }
